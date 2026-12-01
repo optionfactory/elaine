@@ -1,3 +1,6 @@
+use crate::config::RegistryLogin;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -126,6 +129,36 @@ fn status_says_valid(status: &str) -> bool {
         .any(|value| value.trim() == "valid")
 }
 
+const DOCKER_HUB: &str = "registry-1.docker.io";
+
+/// The logins as a docker configuration directory, for `docker buildx` to inspect with them: `None` without logins,
+/// and docker then reads the configuration of the user as usual. The directory goes away when dropped.
+pub fn docker_config(logins: &BTreeMap<String, RegistryLogin>) -> std::io::Result<Option<tempfile::TempDir>> {
+    if logins.is_empty() {
+        return Ok(None);
+    }
+    let auths: BTreeMap<&str, serde_json::Value> = logins
+        .iter()
+        .map(|(registry, login)| {
+            // the name docker itself keeps Docker Hub under
+            let registry = if registry == "docker.io" {
+                "https://index.docker.io/v1/"
+            } else {
+                registry.as_str()
+            };
+            (
+                registry,
+                serde_json::json!({ "auth": STANDARD.encode(format!("{}:{}", login.username, login.token)) }),
+            )
+        })
+        .collect();
+    let dir = tempfile::tempdir()?;
+    let mut file = std::fs::OpenOptions::new();
+    std::os::unix::fs::OpenOptionsExt::mode(&mut file, 0o600).write(true).create_new(true);
+    serde_json::to_writer(file.open(dir.path().join("config.json"))?, &serde_json::json!({ "auths": auths }))?;
+    Ok(Some(dir))
+}
+
 /// Registry, repository and tag (or digest) of an image as docker reads its name: no registry means Docker Hub, and a
 /// single name there is an official image under `library/`.
 fn reference(image: &str) -> (String, String, String) {
@@ -146,27 +179,29 @@ fn reference(image: &str) -> (String, String, String) {
         None => ("docker.io", format!("library/{name}")),
     };
     let registry = match registry {
-        "docker.io" | "index.docker.io" => "registry-1.docker.io",
+        "docker.io" | "index.docker.io" => DOCKER_HUB,
         other => other,
     };
     (registry.to_string(), repository, reference)
 }
 
 /// What each image's tag points to now, by a HEAD request on its manifest, which Docker Hub does not count against
-/// its rate limit, with an anonymous token when the registry asks for one. An image pinned by digest needs no request;
-/// one whose registry refuses (a private one, or none reachable) is left out, and is inspected as before.
-pub async fn current_digests(http: &reqwest::Client, images: &BTreeSet<String>) -> BTreeMap<String, String> {
+/// its rate limit, with a token when the registry asks for one: of the login of that registry, anonymous without one.
+/// An image pinned by digest needs no request; one whose registry refuses (a private one without a login, or none
+/// reachable) is left out, and is inspected as before.
+pub async fn current_digests(http: &reqwest::Client, images: &BTreeSet<String>, logins: &BTreeMap<String, RegistryLogin>) -> BTreeMap<String, String> {
     let mut digests = BTreeMap::new();
     for image in images {
-        if let Some(digest) = current_digest(http, image).await {
+        if let Some(digest) = current_digest(http, image, logins).await {
             digests.insert(image.clone(), digest);
         }
     }
     digests
 }
 
-async fn current_digest(http: &reqwest::Client, image: &str) -> Option<String> {
+async fn current_digest(http: &reqwest::Client, image: &str, logins: &BTreeMap<String, RegistryLogin>) -> Option<String> {
     let (registry, repository, reference) = reference(image);
+    let login = logins.get(if registry == DOCKER_HUB { "docker.io" } else { &registry });
     if reference.starts_with("sha256:") {
         return Some(reference);
     }
@@ -184,7 +219,7 @@ async fn current_digest(http: &reqwest::Client, image: &str) -> Option<String> {
     let mut response = head(None).await.ok()?;
     if response.status() == reqwest::StatusCode::UNAUTHORIZED {
         let challenge = response.headers().get(reqwest::header::WWW_AUTHENTICATE)?.to_str().ok()?.to_string();
-        response = head(Some(anonymous_token(http, &challenge).await?)).await.ok()?;
+        response = head(Some(registry_token(http, &challenge, login).await?)).await.ok()?;
     }
     if !response.status().is_success() {
         return None;
@@ -192,9 +227,9 @@ async fn current_digest(http: &reqwest::Client, image: &str) -> Option<String> {
     response.headers().get("docker-content-digest")?.to_str().ok().map(str::to_string)
 }
 
-/// The token a `Bearer realm="...",service="...",scope="..."` challenge asks for, without credentials: enough for the
-/// public images, and Docker Hub does not count token requests either.
-async fn anonymous_token(http: &reqwest::Client, challenge: &str) -> Option<String> {
+/// The token a `Bearer realm="...",service="...",scope="..."` challenge asks for. Without a login it is anonymous:
+/// enough for the public images, and Docker Hub does not count token requests either.
+async fn registry_token(http: &reqwest::Client, challenge: &str, login: Option<&RegistryLogin>) -> Option<String> {
     let parameters: BTreeMap<&str, &str> = challenge
         .strip_prefix("Bearer ")?
         .split(',')
@@ -211,7 +246,11 @@ async fn anonymous_token(http: &reqwest::Client, challenge: &str) -> Option<Stri
         access_token: Option<String>,
     }
     let url = reqwest::Url::parse_with_params(parameters.get("realm")?, &query).ok()?;
-    let token: Token = http.get(url).send().await.ok()?.json().await.ok()?;
+    let request = match login {
+        Some(login) => http.get(url).basic_auth(&login.username, Some(&login.token)),
+        None => http.get(url),
+    };
+    let token: Token = request.send().await.ok()?.json().await.ok()?;
     token.token.or(token.access_token)
 }
 
@@ -234,7 +273,13 @@ fn cached_sbom_path(cache_dir: &Path, image: &str) -> std::path::PathBuf {
 /// and inspected again only when the image's digest in `digests` has changed: the registries, Docker Hub first, rate
 /// limit the inspections, not the HEAD requests that give the digests. Grype runs every time, since new advisories hit
 /// images that did not change.
-pub fn scan_images(images: &BTreeSet<String>, digests: &BTreeMap<String, String>, cache_dir: &Path, work_dir: &Path) -> BTreeMap<String, ImageScan> {
+pub fn scan_images(
+    images: &BTreeSet<String>,
+    digests: &BTreeMap<String, String>,
+    docker_config: Option<&Path>,
+    cache_dir: &Path,
+    work_dir: &Path,
+) -> BTreeMap<String, ImageScan> {
     if images.is_empty() {
         return BTreeMap::new();
     }
@@ -263,8 +308,8 @@ pub fn scan_images(images: &BTreeSet<String>, digests: &BTreeMap<String, String>
         for _ in 0..WORKERS {
             scope.spawn(|| {
                 while let Some(image) = queue.lock().unwrap_or_else(|e| e.into_inner()).next() {
-                    let scan =
-                        scan_image(image, digests.get(image).map(String::as_str), cache_dir, work_dir).unwrap_or_else(|reason| ImageScan::Failed { reason });
+                    let scan = scan_image(image, digests.get(image).map(String::as_str), docker_config, cache_dir, work_dir)
+                        .unwrap_or_else(|reason| ImageScan::Failed { reason });
                     scans.lock().unwrap_or_else(|e| e.into_inner()).insert(image.clone(), scan);
                 }
             });
@@ -273,12 +318,12 @@ pub fn scan_images(images: &BTreeSet<String>, digests: &BTreeMap<String, String>
     scans.into_inner().unwrap_or_else(|e| e.into_inner())
 }
 
-fn scan_image(image: &str, digest: Option<&str>, cache_dir: &Path, work_dir: &Path) -> Result<ImageScan, String> {
+fn scan_image(image: &str, digest: Option<&str>, docker_config: Option<&Path>, cache_dir: &Path, work_dir: &Path) -> Result<ImageScan, String> {
     let cache_path = cached_sbom_path(cache_dir, image);
     let cached: Option<CachedSbom> = std::fs::read(&cache_path).ok().and_then(|json| serde_json::from_slice(&json).ok());
     let spdx = match cached {
         Some(cached) if digest.is_some() && cached.digest.as_deref() == digest => cached.spdx,
-        cached => match inspect_sbom(image) {
+        cached => match inspect_sbom(image, docker_config) {
             Ok(spdx) => {
                 let entry = CachedSbom {
                     digest: digest.map(str::to_string),
@@ -323,8 +368,12 @@ fn scan_image(image: &str, digest: Option<&str>, cache_dir: &Path, work_dir: &Pa
 }
 
 /// The SPDX SBOM the registry publishes for the image, `None` when it publishes none.
-fn inspect_sbom(image: &str) -> Result<Option<serde_json::Value>, String> {
-    let inspected = Command::new("docker")
+fn inspect_sbom(image: &str, docker_config: Option<&Path>) -> Result<Option<serde_json::Value>, String> {
+    let mut docker = Command::new("docker");
+    if let Some(docker_config) = docker_config {
+        docker.env("DOCKER_CONFIG", docker_config);
+    }
+    let inspected = docker
         .args(["buildx", "imagetools", "inspect", image, "--format", "{{ json .SBOM }}"])
         .output()
         .map_err(|e| format!("docker: {e}"))?;
@@ -394,6 +443,26 @@ fn fixable(report: GrypeReport) -> Vec<ImageVulnerability> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_logins_become_a_docker_configuration_only_its_user_reads() {
+        assert!(docker_config(&BTreeMap::new()).unwrap().is_none());
+
+        let login = |username: &str| RegistryLogin {
+            username: username.into(),
+            token: "s3cret".into(),
+        };
+        let logins = BTreeMap::from([("docker.io".to_string(), login("acme")), ("ghcr.io".to_string(), login("bot"))]);
+        let dir = docker_config(&logins).unwrap().unwrap();
+        let file = dir.path().join("config.json");
+        let config: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!(config["auths"]["https://index.docker.io/v1/"]["auth"], STANDARD.encode("acme:s3cret"));
+        assert_eq!(config["auths"]["ghcr.io"]["auth"], STANDARD.encode("bot:s3cret"));
+        assert_eq!(
+            std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&file).unwrap().permissions()) & 0o777,
+            0o600
+        );
+    }
 
     #[test]
     fn only_a_valid_status_counts() {

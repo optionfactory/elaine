@@ -95,7 +95,7 @@ With `remote` configured, `scan` pushes its results at the end, even when some r
 
 ### Scanner image
 
-`ghcr.io/optionfactory/elaine-scanner` holds elaine with every tool `sync` and `scan` call (Maven and the JDK, npm, Go, Cargo with `cargo-outdated`, grype, `docker buildx`), on the `debian13-jdk25-builder` of [docker-machines](https://github.com/optionfactory/docker-machines). Its tags are `<elaine version>-<image number>` (the number grows at every image published, also when only its tools changed), `<elaine version>` and `latest`. Without a command it runs `elaine sync && elaine scan`:
+`ghcr.io/optionfactory/elaine-scanner` holds elaine with every tool `sync` and `scan` call (Maven and the JDK, npm, Go, Cargo with `cargo-outdated`, grype, `docker buildx`), on the `debian13-jdk25-builder` of [docker-machines](https://github.com/optionfactory/docker-machines). Its tags are `<elaine version>-<image number>` (1 for a new version of elaine, one more when the image of the same version is published again because its tools changed), `<elaine version>` and `latest`. Without a command it runs `elaine sync && elaine scan`:
 
 ```bash
 docker run --rm \
@@ -154,6 +154,25 @@ changed: elaine asks for it first with a HEAD request on the manifest, which Doc
 anonymous token. Grype still runs on every image at every scan. An image pinned by digest is never inspected twice; one
 whose registry refuses the HEAD (a private one) is inspected every time, as before; one rate limited anyway is scanned
 from its last SBOM. The results go to `images.json` next to `stats.json`, and travel in the push.
+
+Without a login the registries are asked anonymously: enough for the public images, within the limit a registry gives
+to an address (on Docker Hub about a hundred inspections in six hours, shared by everyone behind that address: a first
+scan of many images goes over it, and the following ones complete it). `registries` gives a login by registry, as the
+image names write it, `docker.io` for Docker Hub:
+
+```json
+{
+  "registries": {
+    "docker.io": { "username": "your-organization-bot", "token": "{{A READ-ONLY ACCESS TOKEN}}" },
+    "ghcr.io": { "username": "your-organization-bot", "token": "{{A TOKEN THAT READS PACKAGES}}" }
+  }
+}
+```
+
+With a login the limit is the account's, and the private images of the registry are scanned like the public ones.
+elaine uses it for its own digest requests and hands it to `docker buildx` in a configuration directory of its own, made
+for the scan and removed after it: when `registries` is set, the `docker login` of the user running elaine is not read.
+A wrong login shows as failed images, with the answer of the registry.
 
 The dashboard shows them apart from the vulnerabilities of the dependencies: on each repository, the images it runs
 with what their scan found; on the security page, a section with every image and its vulnerabilities, and in the

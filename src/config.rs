@@ -47,6 +47,14 @@ pub struct GithubAppConfig {
     pub private_key_file: std::path::PathBuf,
 }
 
+/// The login `scan` uses on a container registry: on Docker Hub, an access token that only reads.
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct RegistryLogin {
+    pub username: String,
+    pub token: String,
+}
+
 /// Unknown fields are refused, so that a misspelled or renamed `login` cannot serve the dashboard without it.
 #[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
@@ -66,6 +74,10 @@ pub struct Config {
     pub remote: Option<RemoteConfig>,
     /// Without it, no mail.
     pub alerts: Option<AlertsConfig>,
+    /// By registry as the image names write it, `docker.io` for Docker Hub. A registry without a login is asked
+    /// anonymously: enough for its public images, within the rate limit it gives to an address.
+    #[serde(default)]
+    pub registries: std::collections::BTreeMap<String, RegistryLogin>,
 }
 
 fn default_data_dir() -> std::path::PathBuf {

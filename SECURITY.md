@@ -26,8 +26,8 @@ in the mails), so an author can mislead but cannot inject markup.
   the vulnerabilities of each image; `stats/logs/<repo>/<scanner>.log`, the raw output of the build tools on the
   scanning machine. Elaine writes them readable only by its own user (files 0600, directories 0700); `data_dir` itself
   is left to the deployment.
-- **In `elaine.conf.json`**: the OAuth client secret, the push token, and the GitHub token if the same file serves for
-  scanning. Elaine refuses to start when every user of the machine can read it.
+- **In `elaine.conf.json`**: the OAuth client secret, the push token, and, if the same file serves for scanning, the
+  GitHub token and the logins of the container registries (`registries`). Elaine refuses to start when every user of the machine can read it.
 - **In the key file of the GitHub App**, when `sync` signs in as one (`github_app`): refused the same way when every
   user can read it. The token it obtains lives one hour and stays in memory.
 - **In memory**: the key that signs the sessions, new at every start.

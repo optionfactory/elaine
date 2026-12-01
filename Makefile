@@ -1,8 +1,8 @@
 REPO_OWNER=optionfactory
 REPO_NAME=elaine
 SCANNER_IMAGE=ghcr.io/$(REPO_OWNER)/$(REPO_NAME)-scanner
-# the number of the scanner image, after the version of elaine in its tag: one more at every image published,
-# also when only its tools changed
+# the number of the scanner image, after the version of elaine in its tag: 1 for a new version of elaine, one more
+# when the image of the same version is published again because its tools changed
 SCANNER_VERSION=1
 
 #software versions of the scanner image
