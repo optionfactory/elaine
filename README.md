@@ -75,6 +75,23 @@ On the scanning machine, point `remote` at the server:
 
 With `remote` configured, `scan` pushes its results at the end, even when some repositories failed; `elaine push` sends the last results again without rescanning. Each push replaces everything the server shows. The token travels in an HTTP header, so put the server behind a reverse proxy that terminates TLS. Without `push_token`, the server refuses every push. The token is checked before the body is read; a push may be at most 16 MB gzipped and 256 MB unzipped (a real one of a few hundred repositories is about 1 MB and 10 MB), and each repository's `html_url` must be under `https://github.com/<organization>/`, since the pages and the mails link to it. Refused pushes are logged, without the token.
 
+### Scanner image
+
+`ghcr.io/optionfactory/elaine-scanner` holds elaine with every tool `sync` and `scan` call (Maven and the JDK, npm, Go, Cargo with `cargo-outdated`, grype, `docker buildx`), on the `debian13-jdk25-builder` of [docker-machines](https://github.com/optionfactory/docker-machines). Its tags are `<elaine version>-<docker-machines version>`, `<elaine version>` and `latest`. Without a command it runs `elaine sync && elaine scan`:
+
+```bash
+docker run --rm \
+  -e GITHUB_TOKEN \
+  -v ./elaine.conf.json:/scan/elaine.conf.json:ro \
+  -v elaine-data:/scan/data \
+  -v elaine-home:/home/builder \
+  ghcr.io/optionfactory/elaine-scanner
+```
+
+It runs as user 950 in `/scan`: the configuration file must be readable by that user and not by everyone. `/scan/data` keeps the archives and the scan data between runs, `/home/builder` the caches of the tools and the grype database (a few GB). `docker buildx imagetools inspect` reads the registries directly: no Docker socket is needed.
+
+`make check-updates` compares the versions of the tools, pinned in the `Makefile`, with the latest ones; `make build-scanner test-scanner` builds the image and runs each tool in it; `make publish-scanner` builds it from scratch, tests it and pushes it with its SBOM and provenance.
+
 ### Mail on new vulnerabilities
 
 With `alerts`, the server mails the vulnerabilities each push brings that the previous one did not have (at most 200 listed in one mail, the subject counting them all, the rest on the dashboard):

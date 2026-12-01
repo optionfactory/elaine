@@ -1,5 +1,31 @@
 REPO_OWNER=optionfactory
 REPO_NAME=elaine
+SCANNER_IMAGE=ghcr.io/$(REPO_OWNER)/$(REPO_NAME)-scanner
+
+#software versions of the scanner image
+
+# the docker-machines release it is built on
+MACHINES_VERSION=260
+NODE_VERSION=26.13.1
+GO_VERSION=1.27.4
+RUST_VERSION=1.100.0
+CARGO_OUTDATED_VERSION=0.20.0
+GRYPE_VERSION=0.122.1
+DOCKER_VERSION=29.10.1
+
+#/software versions of the scanner image
+
+SHELL=/bin/bash -o pipefail
+
+SCANNER_BUILD=docker buildx build $(foreach v,MACHINES NODE GO RUST CARGO_OUTDATED GRYPE DOCKER,--build-arg $(v)_VERSION=$($(v)_VERSION))
+
+define task
+	@echo -e "\033[1;32m"$(1)"\033[0m"
+endef
+
+define irun
+   @$(1) | sed 's/^/    /'
+endef
 
 build:
 	@cargo build
@@ -45,3 +71,51 @@ publish-github: pushed build-release
 		--target "master" \
 		--notes ""
 	-@rm target/$(REPO_NAME)-linux-amd64-musl target/SHA256SUMS
+
+# the latest version that can be pulled, which comes some days after the release: $3 is the image, $4 what follows the version in its tags
+define check_updates_docker_hub
+	@latest=$$(curl -s 'https://hub.docker.com/v2/repositories/$3/tags?page_size=100&name=$4' | jq -r '.results[].name' | grep -Po '^v?\K[0-9]+\.[0-9]+\.[0-9]+(?=$4$$)' | sort -V | tail -1); \
+	[ "$2" = "$$latest" ] && symbol="\033[1;32m✓\033[0m" || symbol="\033[1;31m✗\033[0m"; \
+	printf "%b %-25s: current: %-20s latest: %s\n" "$$symbol" "$1" "$2" "$$latest"
+endef
+
+# $3 is a command that prints the latest version
+define check_updates_command
+	@latest=$$($3); \
+	[ "$2" = "$$latest" ] && symbol="\033[1;32m✓\033[0m" || symbol="\033[1;31m✗\033[0m"; \
+	printf "%b %-25s: current: %-20s latest: %s\n" "$$symbol" "$1" "$2" "$$latest"
+endef
+
+MACHINES_LATEST=curl -s 'https://hub.docker.com/v2/repositories/optionfactory/debian13-jdk25-builder/tags?page_size=100' | jq -r '.results[].name | select(test("^[0-9]+$$"))' | sort -n | tail -1
+# the latest long term support release
+NODE_LATEST=curl -s https://nodejs.org/dist/index.json | jq -r 'map(select(.lts))[0].version | ltrimstr("v")'
+CARGO_OUTDATED_LATEST=curl -s -A elaine-check-updates https://crates.io/api/v1/crates/cargo-outdated | jq -r .crate.max_stable_version
+
+check-updates:
+	$(call check_updates_command,docker-machines,$(MACHINES_VERSION),$(MACHINES_LATEST))
+	$(call check_updates_command,node,$(NODE_VERSION),$(NODE_LATEST))
+	$(call check_updates_docker_hub,go,$(GO_VERSION),library/golang,-trixie)
+	$(call check_updates_docker_hub,rust,$(RUST_VERSION),library/rust,-slim-trixie)
+	$(call check_updates_command,cargo-outdated,$(CARGO_OUTDATED_VERSION),$(CARGO_OUTDATED_LATEST))
+	$(call check_updates_docker_hub,grype,$(GRYPE_VERSION),anchore/grype,)
+	$(call check_updates_docker_hub,docker,$(DOCKER_VERSION),library/docker,-cli)
+
+build-scanner: build-release
+	$(call task,building the scanner image)
+	$(call irun,$(SCANNER_BUILD) --tag $(SCANNER_IMAGE):dev --load .)
+
+# every tool the scanners call answers, as the user of the scan
+test-scanner:
+	$(call task,running the tools of the scanner image)
+	$(call irun,docker run --rm $(SCANNER_IMAGE):dev sh -ec 'elaine --version; mvn -v; node --version; npm --version; go version; cargo --version; cargo outdated --version; grype version; docker buildx version')
+
+# --no-cache: cached layers would otherwise ship stale tools. the push reuses that fresh cache, so the tested image is the pushed one.
+# needs a login on ghcr.io that can write packages:
+# gh auth refresh -s write:packages && gh auth token | docker login ghcr.io -u <github user> --password-stdin
+publish-scanner: pushed build-release
+	$(eval VERSION=$(shell cargo metadata --format-version=1 --no-deps | jq -r '.packages[0].version'))
+	$(call task,building the scanner image from scratch)
+	$(call irun,$(SCANNER_BUILD) --no-cache --tag $(SCANNER_IMAGE):dev --load .)
+	$(MAKE) test-scanner
+	$(call task,pushing tags: $(VERSION)-$(MACHINES_VERSION) $(VERSION) latest)
+	$(call irun,$(SCANNER_BUILD) --sbom=true --provenance=mode=max --push $(foreach t,$(VERSION)-$(MACHINES_VERSION) $(VERSION) latest,--tag $(SCANNER_IMAGE):$(t)) .)
