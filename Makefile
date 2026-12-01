@@ -1,6 +1,9 @@
 REPO_OWNER=optionfactory
 REPO_NAME=elaine
 SCANNER_IMAGE=ghcr.io/$(REPO_OWNER)/$(REPO_NAME)-scanner
+# the number of the scanner image, after the version of elaine in its tag: one more at every image published,
+# also when only its tools changed
+SCANNER_VERSION=1
 
 #software versions of the scanner image
 
@@ -117,5 +120,5 @@ publish-scanner: pushed build-release
 	$(call task,building the scanner image from scratch)
 	$(call irun,$(SCANNER_BUILD) --no-cache --tag $(SCANNER_IMAGE):dev --load .)
 	$(MAKE) test-scanner
-	$(call task,pushing tags: $(VERSION)-$(MACHINES_VERSION) $(VERSION) latest)
-	$(call irun,$(SCANNER_BUILD) --sbom=true --provenance=mode=max --push $(foreach t,$(VERSION)-$(MACHINES_VERSION) $(VERSION) latest,--tag $(SCANNER_IMAGE):$(t)) .)
+	$(call task,pushing tags: $(VERSION)-$(SCANNER_VERSION) $(VERSION) latest)
+	$(call irun,$(SCANNER_BUILD) --sbom=true --provenance=mode=max --push $(foreach t,$(VERSION)-$(SCANNER_VERSION) $(VERSION) latest,--tag $(SCANNER_IMAGE):$(t)) .)

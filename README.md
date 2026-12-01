@@ -95,7 +95,7 @@ With `remote` configured, `scan` pushes its results at the end, even when some r
 
 ### Scanner image
 
-`ghcr.io/optionfactory/elaine-scanner` holds elaine with every tool `sync` and `scan` call (Maven and the JDK, npm, Go, Cargo with `cargo-outdated`, grype, `docker buildx`), on the `debian13-jdk25-builder` of [docker-machines](https://github.com/optionfactory/docker-machines). Its tags are `<elaine version>-<docker-machines version>`, `<elaine version>` and `latest`. Without a command it runs `elaine sync && elaine scan`:
+`ghcr.io/optionfactory/elaine-scanner` holds elaine with every tool `sync` and `scan` call (Maven and the JDK, npm, Go, Cargo with `cargo-outdated`, grype, `docker buildx`), on the `debian13-jdk25-builder` of [docker-machines](https://github.com/optionfactory/docker-machines). Its tags are `<elaine version>-<image number>` (the number grows at every image published, also when only its tools changed), `<elaine version>` and `latest`. Without a command it runs `elaine sync && elaine scan`:
 
 ```bash
 docker run --rm \

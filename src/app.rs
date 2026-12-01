@@ -159,9 +159,12 @@ impl Elaine {
             if let Some(old_name) = cached_by_id.get(&repo.id)
                 && *old_name != repo.name
             {
-                pb.println(format!("[{}] 🔁 Repository renamed from '{}'; removing stale scan data.", repo.name, old_name));
+                crate::progress::say(
+                    &pb,
+                    format!("[{}] 🔁 Repository renamed from '{}'; removing stale scan data.", repo.name, old_name),
+                );
                 if let Err(e) = self.stats.remove_project_scan(old_name) {
-                    pb.println(format!("[{}] 🔥 Failed to remove scan for '{}': {}", repo.name, old_name, e));
+                    crate::progress::say(&pb, format!("[{}] 🔥 Failed to remove scan for '{}': {}", repo.name, old_name, e));
                 }
             }
         }
@@ -174,6 +177,9 @@ impl Elaine {
         pb.reset();
         pb.set_length(total);
         pb.set_message(format!("Downloading archives with {} workers...", download_worker_count));
+        if pb.is_hidden() {
+            eprintln!("Syncing {total} repositories with {download_worker_count} workers...");
+        }
 
         let sem = Arc::new(Semaphore::new(download_worker_count));
         let mut tasks = Vec::new();
@@ -202,12 +208,12 @@ impl Elaine {
 
                 match res {
                     Ok(_) => {
-                        main_pb.inc(1);
+                        crate::progress::advance(&main_pb, "repositories synced");
                         Ok(())
                     }
                     Err(e) => {
-                        main_pb.println(format!("[{}] 🔥 Sync failed: {}", repo.name, e));
-                        main_pb.inc(1);
+                        crate::progress::say(&main_pb, format!("[{}] 🔥 Sync failed: {}", repo.name, e));
+                        crate::progress::advance(&main_pb, "repositories synced");
                         Err(e)
                     }
                 }
@@ -222,9 +228,12 @@ impl Elaine {
         }
 
         if failures > 0 {
-            pb.println(format!("🔥 {failures} repo(s) failed during sync (see errors above)."));
+            crate::progress::say(&pb, format!("🔥 {failures} repo(s) failed during sync (see errors above)."));
         }
         pb.finish_with_message("Sync complete!");
+        if pb.is_hidden() {
+            eprintln!("Sync complete.");
+        }
         if failures > 0 {
             anyhow::bail!("sync completed with failures");
         }
@@ -297,6 +306,12 @@ impl Elaine {
                 .progress_chars("=>-"),
         );
         pb.set_message(format!("Scanning with {} workers...", worker_count));
+        if pb.is_hidden() {
+            eprintln!(
+                "Scanning {total} repositories, {} of them unchanged, with {worker_count} workers...",
+                unchanged.len()
+            );
+        }
 
         let mut tasks = Vec::new();
 
@@ -312,7 +327,7 @@ impl Elaine {
                 let repo_name = repo.name.clone();
 
                 if data_store.is_scan_fresh(&repo_name, &repo.updated_at, &repo.pushed_at) {
-                    pb.inc(1);
+                    crate::progress::advance(&pb, "repositories scanned");
                     return Ok(());
                 }
 
@@ -338,20 +353,20 @@ impl Elaine {
                 };
 
                 multiprogress.remove(&task_pb);
-                pb.inc(1);
+                crate::progress::advance(&pb, "repositories scanned");
 
                 match result {
                     Ok(stat) => {
                         if let Err(e) = data_store.save_project_scan(&stat) {
-                            pb.println(format!("[{}] 🔥 Failed to save scan: {}", repo_name, e));
+                            crate::progress::say(&pb, format!("[{}] 🔥 Failed to save scan: {}", repo_name, e));
                         }
                         if let Err(e) = data_store.save_dependencies(&repo_name, &stat.checked_dependencies) {
-                            pb.println(format!("[{}] 🔥 Failed to save the checked dependencies: {}", repo_name, e));
+                            crate::progress::say(&pb, format!("[{}] 🔥 Failed to save the checked dependencies: {}", repo_name, e));
                         }
                         Ok(())
                     }
                     Err(e) => {
-                        pb.println(format!("[{}] 🔥 Failed to inspect: {}", repo_name, e));
+                        crate::progress::say(&pb, format!("[{}] 🔥 Failed to inspect: {}", repo_name, e));
                         Err(e)
                     }
                 }
@@ -366,15 +381,16 @@ impl Elaine {
         }
 
         if failures > 0 {
-            pb.println(format!("🔥 {failures} repo(s) failed during scan (see errors above)."));
+            crate::progress::say(&pb, format!("🔥 {failures} repo(s) failed during scan (see errors above)."));
         }
         if let Err(e) = self.recheck_unchanged(&unchanged).await {
-            pb.println(format!(
-                "🔥 Recheck of the unchanged repositories failed, they keep their vulnerabilities: {e:#}"
-            ));
+            crate::progress::say(
+                &pb,
+                format!("🔥 Recheck of the unchanged repositories failed, they keep their vulnerabilities: {e:#}"),
+            );
         }
         let latest_path = self.stats.aggregate_scans()?;
-        pb.println(format!("Successfully created aggregated data at {:?}", latest_path));
+        crate::progress::say(&pb, format!("Successfully created aggregated data at {:?}", latest_path));
         pb.finish_and_clear();
         self.scan_images(&latest_path).await?;
         if self.config.remote.is_some() {

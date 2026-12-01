@@ -239,7 +239,7 @@ impl<'a> ScanContext<'a> {
     }
     pub fn report_error(&self, msg: String) {
         if let Some(p) = self.pb {
-            p.println(msg);
+            crate::progress::say(p, msg);
         }
     }
 
