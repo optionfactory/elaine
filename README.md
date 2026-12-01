@@ -10,7 +10,7 @@ What `serve` holds, who can do what with it and the known limits: [SECURITY.md](
 
 ## Prerequisites
 
-* A GitHub personal access token with read permissions for the target organization. This can be provided via the `GITHUB_TOKEN` or `GH_TOKEN` environment variables, or by having an active `gh auth token` session.
+* Read access to the repositories of the target organization: a GitHub App installed on it (see "Signing in as a GitHub App"), or a personal access token, provided via the `GITHUB_TOKEN` or `GH_TOKEN` environment variables or by having an active `gh auth token` session.
 * An `elaine.conf.json` configuration file in the working directory.
 * The ecosystem tools the scanners invoke: `mvn`, `npm`, `go`, and `cargo` with [`cargo-outdated`](https://github.com/kbknapp/cargo-outdated) (only needed for repositories using that ecosystem).
 * For the container images: `docker` with `buildx`, and [`grype`](https://github.com/anchore/grype), which keeps its own vulnerability database (a few GB, updated at every scan; one whose checksum fails, after a download cut short, is deleted and downloaded again). Without them every image shows as failed, and the rest of the scan goes on.
@@ -47,6 +47,24 @@ All fields except `organization` are optional: `data_dir` defaults to `data`, th
 The pages load nothing from elsewhere: `ftl` and `httpc` (from [fml](https://github.com/optionfactory/fml), version 9.0.0) are in `src/frontend/vendor/`, built into the binary and pinned by their hash in each page; updating fml means copying its two `dist` files there and updating the hashes. Every page carries a Content-Security-Policy that runs only the site's own scripts and, by their hash, the inline scripts of that page; every response says `nosniff` and sends no referrer, and the API is never cached.
 
 With `login`, the whole dashboard (pages, assets and API) requires a Google login of `domain`: the authorization code flow with PKCE, then a session cookie valid for 12 hours (`__Host-` prefixed), signed with a key generated at every start (a restart signs everyone out). Sign-ins and refused logins are logged with the email. Only `/favicon.svg` and the pushes to `/api/snapshot` stay public. The OAuth client needs one authorized redirect URI, `<public_url>/oidc/callback`; `/logout` signs out.
+
+### Signing in as a GitHub App
+
+A scan that runs as a service should not depend on a person's token. With `github_app`, `sync` signs in as a GitHub App of the organization:
+
+```json
+{
+  "organization": "your-organization",
+  "github_app": {
+    "app_id": 123456,
+    "private_key_file": "github-app.pem"
+  }
+}
+```
+
+The app is created in the settings of the organization (Developer settings, GitHub Apps): no webhook, repository permissions "Contents: read-only" and "Metadata: read-only", then "Generate a private key" and "Install App" on the organization, with all its repositories or the ones to scan. `app_id` is the "App ID" of its settings page, `private_key_file` the downloaded `.pem`, relative to the working directory like `elaine.conf.json`, and refused the same way when every user of the machine can read it.
+
+At each `sync` elaine signs a statement of being the app with that key, finds the installation of the app on `organization` and asks GitHub for a token of it, which lives one hour and is never written anywhere. `sync` is the only command that calls GitHub, so `scan` needs neither the key nor a token. `github_app` and `github_token` together are refused.
 
 ### Scanning on a different machine
 
@@ -88,7 +106,9 @@ docker run --rm \
   ghcr.io/optionfactory/elaine-scanner
 ```
 
-It runs as user 950 in `/scan`: the configuration file must be readable by that user and not by everyone. `/scan/data` keeps the archives and the scan data between runs, `/home/builder` the caches of the tools and the grype database (a few GB). `docker buildx imagetools inspect` reads the registries directly: no Docker socket is needed.
+With a GitHub App in place of the token, the key is mounted next to the configuration (`-v ./github-app.pem:/scan/github-app.pem:ro`) and `-e GITHUB_TOKEN` goes away.
+
+It runs as user 950 in `/scan`: the configuration file, and the key of the app, must be readable by that user and not by everyone. `/scan/data` keeps the archives and the scan data between runs, `/home/builder` the caches of the tools and the grype database (a few GB). `docker buildx imagetools inspect` reads the registries directly: no Docker socket is needed.
 
 `make check-updates` compares the versions of the tools, pinned in the `Makefile`, with the latest ones; `make build-scanner test-scanner` builds the image and runs each tool in it; `make publish-scanner` builds it from scratch, tests it and pushes it with its SBOM and provenance.
 

@@ -38,11 +38,21 @@ fn default_smtp_port() -> u16 {
     587
 }
 
+/// A GitHub App installed on the organization, which `sync` signs in as in place of a personal token.
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct GithubAppConfig {
+    pub app_id: u64,
+    /// The PEM GitHub generates for the app; refused when every user of the machine can read it.
+    pub private_key_file: std::path::PathBuf,
+}
+
 /// Unknown fields are refused, so that a misspelled or renamed `login` cannot serve the dashboard without it.
 #[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub github_token: Option<String>,
+    pub github_app: Option<GithubAppConfig>,
     pub organization: String,
     pub address: Option<String>,
     pub port: Option<u16>,

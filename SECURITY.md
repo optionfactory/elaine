@@ -28,6 +28,8 @@ in the mails), so an author can mislead but cannot inject markup.
   is left to the deployment.
 - **In `elaine.conf.json`**: the OAuth client secret, the push token, and the GitHub token if the same file serves for
   scanning. Elaine refuses to start when every user of the machine can read it.
+- **In the key file of the GitHub App**, when `sync` signs in as one (`github_app`): refused the same way when every
+  user can read it. The token it obtains lives one hour and stays in memory.
 - **In memory**: the key that signs the sessions, new at every start.
 - **Not held**: source code, the list of dependencies checked against OSV (kept on the scanning machine), any list of
   users or record of page views. A session is only a signed email and expiry in the browser.
@@ -72,4 +74,5 @@ site. Sign-ins and refused logins are logged with the email; no token or secret 
   allow bodies of up to 16 MB on `/api/snapshot` only.
 - **Without `login`**, the dashboard is open to whoever reaches its port.
 - **The scanning machine** runs the build tools of every repository with the GitHub token at hand; its sandbox is
-  outside the scope of this document.
+  outside the scope of this document. With a GitHub App only `sync` reads the key, and `sync` runs no build tool: a
+  deployment can keep the key away from `scan` (another user, or a container without it).
