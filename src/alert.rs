@@ -1,6 +1,8 @@
 use crate::config::AlertsConfig;
 use crate::images::{self, ImageScan, ImageVulnerability, Severity};
 use crate::scanners::{RepoStats, Vulnerability};
+use crate::schema::ServiceTier;
+use crate::server::aggregates::{Exposure, tier_weight};
 use lettre::message::{Mailbox, MultiPart};
 use lettre::transport::smtp::extension::ClientId;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
@@ -127,33 +129,23 @@ pub fn new_image_vulnerabilities<'a>(previous: Option<&BTreeMap<String, ImageSca
     found
 }
 
-/// Mails the vulnerabilities `current` brings over `previous`, if any.
 /// The entries one mail lists: a push holds whatever its sender wrote, and a mail of thousands helps nobody; the rest
 /// is on the dashboard.
 const MOST_LISTED: usize = 200;
 
+/// Mails the vulnerabilities `current` brings over `previous`, if any.
 pub async fn notify(alerts: &AlertsConfig, previous: Option<Scan<'_>>, current: Scan<'_>, dashboard: Option<&str>) -> anyhow::Result<()> {
     let found = new_vulnerabilities(previous.as_ref().map(|p| p.projects), current.projects);
     let found_in_images = new_image_vulnerabilities(previous.as_ref().map(|p| p.images), &current);
-    let total = found.len() + found_in_images.len();
-    if total == 0 {
+    if found.is_empty() && found_in_images.is_empty() {
         return Ok(());
     }
-    let subject = match total {
-        1 => "Elaine: 1 new vulnerability".to_string(),
-        n => format!("Elaine: {n} new vulnerabilities"),
-    };
-    let listed = &found[..found.len().min(MOST_LISTED)];
-    let listed_in_images = &found_in_images[..found_in_images.len().min(MOST_LISTED - listed.len())];
-    let left = total - listed.len() - listed_in_images.len();
+    let mail = Mail::compose(&found, &found_in_images, current.projects);
     let message = Message::builder()
         .from(Mailbox::new(Some("Elaine".into()), alerts.from.email.clone()))
         .to(alerts.to.clone())
-        .subject(subject)
-        .multipart(MultiPart::alternative_plain_html(
-            text(listed, listed_in_images, left, dashboard),
-            html(listed, listed_in_images, left, dashboard),
-        ))?;
+        .subject(mail.subject())
+        .multipart(MultiPart::alternative_plain_html(mail.text(dashboard), mail.html(dashboard)))?;
     let loopback = alerts.smtp_host == "localhost" || alerts.smtp_host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback());
     let builder = if loopback {
         AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&alerts.smtp_host)
@@ -166,24 +158,404 @@ pub async fn notify(alerts: &AlertsConfig, previous: Option<Scan<'_>>, current: 
         .hello_name(ClientId::Domain(alerts.from.email.domain().to_string()))
         .build();
     transport.send(message).await?;
-    eprintln!("[Alert] Mailed {} new vulnerabilities to {}.", total, alerts.to);
+    eprintln!("[Alert] Mailed {} new vulnerabilities to {}.", mail.total, alerts.to);
     Ok(())
 }
 
-fn by_advisory<'a>(found: &[(&'a RepoStats, &'a Vulnerability)]) -> BTreeMap<&'a str, Vec<(&'a RepoStats, &'a Vulnerability)>> {
-    let mut grouped: BTreeMap<&str, Vec<_>> = BTreeMap::new();
-    for (repo, vuln) in found {
-        grouped.entry(vuln.vuln_id.as_str()).or_default().push((*repo, *vuln));
-    }
-    grouped
+/// Tier 1 or 2 and reachable from outside: what to look at first, as on the risk matrix of the dashboard.
+fn looks_first(repo: &RepoStats) -> bool {
+    let tier = repo.manifest.as_ref().and_then(|m| m.tier);
+    matches!(tier, Some(ServiceTier::Tier1 | ServiceTier::Tier2)) && Exposure::of(repo).reaches_outside()
 }
 
-fn images_by_advisory<'a, 'b>(found: &'b [NewImageVulnerability<'a>]) -> BTreeMap<&'a str, Vec<&'b NewImageVulnerability<'a>>> {
-    let mut grouped: BTreeMap<&str, Vec<_>> = BTreeMap::new();
-    for hit in found {
-        grouped.entry(hit.vuln.vuln_id.as_str()).or_default().push(hit);
+fn in_tier1(repo: &RepoStats) -> bool {
+    repo.manifest.as_ref().and_then(|m| m.tier) == Some(ServiceTier::Tier1)
+}
+
+/// A repository the mail names, with what is new in it: in its own dependencies, then in the images it runs.
+struct Touched<'a> {
+    repo: &'a RepoStats,
+    found: Vec<&'a Vulnerability>,
+    /// Indexes in the new vulnerabilities of the images, which several repositories can share.
+    found_in_images: Vec<usize>,
+}
+
+impl Touched<'_> {
+    fn rows(&self) -> usize {
+        self.found.len() + self.found_in_images.len()
     }
-    grouped
+
+    /// Without a manifest the tier and the exposure are the defaults of the risk matrix: tier 4, unknown.
+    fn rank(&self) -> (std::cmp::Reverse<u32>, u32, std::cmp::Reverse<usize>) {
+        let tier = self.repo.manifest.as_ref().and_then(|m| m.tier).unwrap_or(ServiceTier::Tier4);
+        (
+            std::cmp::Reverse(tier_weight(tier)),
+            Exposure::of(self.repo).priority(),
+            std::cmp::Reverse(self.rows()),
+        )
+    }
+
+    fn label(&self) -> String {
+        let Some(manifest) = &self.repo.manifest else {
+            return "No manifest".to_string();
+        };
+        let tier = manifest
+            .tier
+            .map(|tier| label(&tier).replace("tier", "Tier "))
+            .unwrap_or_else(|| "No tier".to_string());
+        let exposure = match Exposure::of(self.repo) {
+            Exposure::Internet => "internet",
+            Exposure::RestrictedVpn => "VPN",
+            Exposure::RestrictedIp => "IP list",
+            Exposure::RestrictedGeoIp => "geo IP",
+            Exposure::RestrictedPam => "PAM",
+            Exposure::Local => "local",
+            Exposure::NoneExposed => "no ingress",
+            Exposure::Unknown => "exposure unknown",
+        };
+        format!("{tier} · {exposure}")
+    }
+
+    /// As the manifest writes them, once each; `None` without a manifest, whose label says so.
+    fn stewards(&self) -> Option<String> {
+        let manifest = self.repo.manifest.as_ref()?;
+        let mut stewards: Vec<&str> = Vec::new();
+        for steward in manifest.stewards.iter().flatten() {
+            if !stewards.contains(&steward.as_str()) {
+                stewards.push(steward);
+            }
+        }
+        if stewards.is_empty() {
+            return Some("No steward declared".to_string());
+        }
+        Some(format!("Stewards: {}", stewards.join(", ")))
+    }
+}
+
+/// What one mail says: the new vulnerabilities by repository, the most important repository first, and the numbers
+/// over them.
+struct Mail<'a> {
+    total: usize,
+    in_dependencies: usize,
+    found_in_images: &'a [NewImageVulnerability<'a>],
+    /// Of the new vulnerabilities, those of a repository in tier 1 or 2 reachable from outside, and of one in tier 1.
+    first: usize,
+    in_tier1: usize,
+    touched: usize,
+    /// The repositories listed, within the entries one mail lists.
+    repositories: Vec<Touched<'a>>,
+    left: usize,
+    /// Every known vulnerability in what the live repositories ship, new or not.
+    shipped_in_all: usize,
+}
+
+impl<'a> Mail<'a> {
+    fn compose(found: &[(&'a RepoStats, &'a Vulnerability)], found_in_images: &'a [NewImageVulnerability<'a>], projects: &'a [RepoStats]) -> Self {
+        fn touched_at<'a>(repositories: &mut Vec<Touched<'a>>, repo: &'a RepoStats) -> usize {
+            repositories.iter().position(|t| std::ptr::eq(t.repo, repo)).unwrap_or_else(|| {
+                repositories.push(Touched {
+                    repo,
+                    found: Vec::new(),
+                    found_in_images: Vec::new(),
+                });
+                repositories.len() - 1
+            })
+        }
+        let mut repositories: Vec<Touched> = Vec::new();
+        for (repo, vuln) in found {
+            let at = touched_at(&mut repositories, repo);
+            repositories[at].found.push(vuln);
+        }
+        let runners = |hit: &NewImageVulnerability<'a>| {
+            hit.repos
+                .iter()
+                .filter_map(|name| projects.iter().find(|p| p.name == *name))
+                .collect::<Vec<_>>()
+        };
+        for (index, hit) in found_in_images.iter().enumerate() {
+            for repo in runners(hit) {
+                let at = touched_at(&mut repositories, repo);
+                repositories[at].found_in_images.push(index);
+            }
+        }
+        let count = |of: fn(&RepoStats) -> bool| {
+            found.iter().filter(|(repo, _)| of(repo)).count() + found_in_images.iter().filter(|hit| runners(hit).into_iter().any(of)).count()
+        };
+        let first = count(looks_first);
+        let in_tier1 = count(in_tier1);
+        repositories.sort_by(|a, b| a.rank().cmp(&b.rank()).then_with(|| a.repo.name.cmp(&b.repo.name)));
+        let touched = repositories.len();
+
+        let mut room = MOST_LISTED;
+        let mut listed_found = 0;
+        let mut listed_images = HashSet::new();
+        for t in &mut repositories {
+            t.found.truncate(room);
+            room -= t.found.len();
+            listed_found += t.found.len();
+            t.found_in_images.truncate(room);
+            room -= t.found_in_images.len();
+            listed_images.extend(t.found_in_images.iter().copied());
+        }
+        repositories.retain(|t| t.rows() > 0);
+        let total = found.len() + found_in_images.len();
+        Self {
+            total,
+            in_dependencies: found.len(),
+            found_in_images,
+            first,
+            in_tier1,
+            touched,
+            repositories,
+            left: total - listed_found - listed_images.len(),
+            shipped_in_all: projects
+                .iter()
+                .filter(|p| !p.archived)
+                .filter_map(|p| p.vulnerability_counts())
+                .map(|(shipped, _)| shipped)
+                .sum(),
+        }
+    }
+
+    fn subject(&self) -> String {
+        let count = counted(self.total, "new vulnerability", "new vulnerabilities");
+        if self.in_tier1 > 0 {
+            return format!("Elaine: {count}, {} in tier 1", self.in_tier1);
+        }
+        if self.first > 0 {
+            return format!("Elaine: {count}, {} in tier 2 reachable from outside", self.first);
+        }
+        format!("Elaine: {count}")
+    }
+
+    fn headline(&self) -> String {
+        let count = counted(self.total, "new vulnerability", "new vulnerabilities");
+        if self.found_in_images.is_empty() {
+            return format!("{count} in what you ship");
+        }
+        if self.in_dependencies == 0 {
+            return format!("{count} in the images you run");
+        }
+        format!("{count} in what you ship and run")
+    }
+
+    /// Up to three numbers, each with what it counts and whether it needs a look.
+    fn numbers(&self) -> Vec<(usize, String, bool)> {
+        let mut numbers = vec![
+            (self.first, "in tier 1 or 2, reachable from outside".to_string(), self.first > 0),
+            (
+                self.touched,
+                plural(self.touched, "repository touched", "repositories touched").to_string(),
+                false,
+            ),
+        ];
+        let images: HashSet<&str> = self.found_in_images.iter().map(|hit| hit.image).collect();
+        if !images.is_empty() {
+            numbers.push((
+                images.len(),
+                plural(images.len(), "container image, fix available", "container images, fix available").to_string(),
+                false,
+            ));
+        }
+        numbers
+    }
+
+    /// The vulnerabilities of an image name what runs them and how they go: the image, the severity, the fixed version.
+    fn image_findings(&self, t: &Touched) -> Vec<(String, &'a str, String)> {
+        t.found_in_images
+            .iter()
+            .map(|&index| {
+                let hit = &self.found_in_images[index];
+                let what = format!("{} · {} {}", hit.image, hit.vuln.package, hit.vuln.version);
+                let how = format!("image, {}, fixed in {}", label(&hit.vuln.severity), hit.vuln.fixed_in);
+                (what, hit.vuln.vuln_id.as_str(), how)
+            })
+            .collect()
+    }
+
+    /// Every finding of a repository as three texts: the package and version, the advisory, and where it was found.
+    fn findings(&self, t: &Touched<'a>) -> Vec<(String, &'a str, String)> {
+        let in_dependencies = t.found.iter().map(|vuln| {
+            let scanner = vuln.scanner.as_ref().map(label).unwrap_or_default();
+            (format!("{} {}", vuln.artifact, vuln.version), vuln.vuln_id.as_str(), scanner)
+        });
+        in_dependencies.chain(self.image_findings(t)).collect()
+    }
+
+    fn in_all(&self) -> String {
+        format!(
+            "Known across the live repositories: {}.",
+            counted(self.shipped_in_all, "shipped vulnerability", "shipped vulnerabilities")
+        )
+    }
+
+    fn footer(&self) -> String {
+        "New means absent from the scan pushed before this one: once per repository, package and advisory, and for the \
+         container images once per image whatever its tag, package and advisory, only high and critical ones with a fix. \
+         Archived, prototype and end-of-life repositories are left out, as is what only builds or tests a repository."
+            .to_string()
+    }
+
+    fn text(&self, dashboard: Option<&str>) -> String {
+        let mut text = String::new();
+        let _ = writeln!(text, "New since the last scan\n{}", self.headline());
+        let numbers: Vec<String> = self.numbers().into_iter().map(|(n, what, _)| format!("{n} {what}")).collect();
+        let _ = writeln!(text, "{}\n", numbers.join(" · "));
+        for t in &self.repositories {
+            let _ = writeln!(text, "{}  ({})", t.repo.name, t.label());
+            if let Some(href) = repository_href(t.repo, dashboard) {
+                let _ = writeln!(text, "{href}");
+            }
+            if let Some(stewards) = t.stewards() {
+                let _ = writeln!(text, "{stewards}");
+            }
+            for (what, id, how) in self.findings(t) {
+                let _ = writeln!(text, "  {what}  ({how})\n  {id}  https://osv.dev/vulnerability/{id}");
+            }
+            text.push('\n');
+        }
+        if self.left > 0 {
+            let _ = writeln!(text, "And {} more, on the dashboard.\n", self.left);
+        }
+        if let Some(dashboard) = dashboard {
+            let _ = writeln!(text, "Open the dashboard: {dashboard}");
+        }
+        let _ = writeln!(text, "{}\n", self.in_all());
+        let _ = writeln!(text, "{}", self.footer());
+        text
+    }
+
+    /// Tables and inline styles, system fonts and nothing loaded from elsewhere: mail clients drop stylesheets and most
+    /// of CSS, Outlook flex and grid. Everything a repository declares goes through `escape`.
+    fn html(&self, dashboard: Option<&str>) -> String {
+        let mut html = format!(
+            "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\
+             <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
+             <meta name=\"color-scheme\" content=\"light\"><title>Elaine</title></head>\n\
+             <body style=\"margin:0;padding:0;background:{PAGE};\">\n\
+             <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background:{PAGE};\">\
+             <tr><td align=\"center\" style=\"padding:24px 12px 32px;\">\n\
+             <table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" \
+             style=\"width:100%;max-width:600px;font-family:{FONT};color:{INK};\">\n\
+             <tr><td style=\"background:{DARK};border-radius:20px 20px 0 0;padding:28px 32px 30px;\">\
+             <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">\n\
+             <tr><td style=\"font-size:18px;font-weight:600;color:{ON_DARK};\">\
+             <span style=\"font-family:{MONO};color:{MARK};\">{{ }}</span>&nbsp;Elaine</td></tr>\n\
+             <tr><td style=\"padding-top:22px;font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;\
+             color:{DARK_ORANGE};\">New since the last scan</td></tr>\n\
+             <tr><td style=\"padding-top:8px;font-size:30px;line-height:1.15;font-weight:600;color:{ON_DARK};\">{}</td></tr>\n\
+             <tr><td style=\"padding-top:24px;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>",
+            escape(&self.headline())
+        );
+        let numbers = self.numbers();
+        for slot in 0..3 {
+            let gap = if slot < 2 { "padding-right:16px;" } else { "" };
+            let Some((figure, what, attention)) = numbers.get(slot) else {
+                let _ = write!(html, "<td width=\"33%\" style=\"{gap}\"></td>");
+                continue;
+            };
+            let rule = if *attention { DARK_ORANGE } else { DARK_BLUE };
+            let _ = write!(
+                html,
+                "<td width=\"33%\" valign=\"top\" style=\"{gap}\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" \
+                 cellspacing=\"0\" border=\"0\"><tr><td style=\"border-top:2px solid {rule};padding-top:10px;font-size:30px;\
+                 line-height:1.1;color:{ON_DARK};\">{figure}</td></tr><tr><td style=\"padding-top:2px;font-size:13px;\
+                 line-height:1.4;color:{DARK_SECONDARY};\">{}</td></tr></table></td>",
+                escape(what)
+            );
+        }
+        let _ = writeln!(
+            html,
+            "</tr></table></td></tr>\n</table></td></tr>\n\
+             <tr><td style=\"background:{CARD};border-radius:0 0 20px 20px;padding:4px 32px 28px;\">"
+        );
+        for t in &self.repositories {
+            let name = escape(&t.repo.name);
+            let name = match repository_href(t.repo, dashboard) {
+                Some(href) => format!(
+                    "<a href=\"{}\" style=\"font-family:{MONO};font-size:17px;font-weight:600;color:{BLUE_TEXT};text-decoration:none;\">{name}</a>",
+                    escape(&href)
+                ),
+                None => format!("<span style=\"font-family:{MONO};font-size:17px;font-weight:600;color:{BLUE_TEXT};\">{name}</span>"),
+            };
+            let stewards = t
+                .stewards()
+                .map(|stewards| format!("<br><span style=\"font-size:13px;color:{SECONDARY};\">{}</span>", escape(&stewards)))
+                .unwrap_or_default();
+            let (label_background, label_color) = if looks_first(t.repo) { (ORANGE, CARD) } else { (BLUE_TINT, BLUE_TEXT) };
+            let _ = writeln!(
+                html,
+                "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" \
+                 style=\"border-bottom:1px solid {DIVIDER};\"><tr><td style=\"padding:22px 0;\">\
+                 <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>\
+                 <td valign=\"top\">{name}{stewards}</td>\
+                 <td valign=\"top\" align=\"right\" style=\"padding-left:12px;white-space:nowrap;\">\
+                 <span style=\"display:inline-block;padding:3px 12px;border-radius:999px;background:{label_background};\
+                 color:{label_color};font-size:12px;font-weight:600;\">{}</span></td></tr></table>",
+                escape(&t.label())
+            );
+            for (what, id, how) in self.findings(t) {
+                let id = escape(id);
+                let _ = writeln!(
+                    html,
+                    "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>\
+                     <td style=\"padding-top:10px;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" \
+                     border=\"0\" style=\"background:{WELL};border-radius:12px;\"><tr><td colspan=\"2\" style=\"padding:12px 14px 2px;\
+                     font-family:{MONO};font-size:13px;font-weight:600;color:{INK};word-break:break-all;\">{}</td></tr><tr>\
+                     <td style=\"padding:0 14px 12px;font-size:13px;white-space:nowrap;\"><a href=\"https://osv.dev/vulnerability/{id}\" \
+                     style=\"font-family:{MONO};color:{BLUE_TEXT};\">{id}</a></td>\
+                     <td align=\"right\" style=\"padding:0 14px 12px;font-size:13px;color:{SECONDARY};\">{}</td></tr></table></td></tr></table>",
+                    escape(&what),
+                    escape(&how)
+                );
+            }
+            html.push_str("</td></tr></table>\n");
+        }
+        if self.left > 0 {
+            let _ = writeln!(
+                html,
+                "<p style=\"margin:20px 0 0;font-size:14px;color:{SECONDARY};\">And {} more, on the dashboard.</p>",
+                self.left
+            );
+        }
+        let in_all = self.in_all();
+        let button = dashboard
+            .map(|dashboard| {
+                format!(
+                    "<td style=\"padding-right:16px;white-space:nowrap;\"><a href=\"{}\" style=\"display:inline-block;padding:12px 22px;\
+                     border-radius:12px;background:{BLUE};color:{CARD};font-size:15px;font-weight:600;text-decoration:none;\">\
+                     Open the dashboard</a></td>",
+                    escape(dashboard)
+                )
+            })
+            .unwrap_or_default();
+        let _ = writeln!(
+            html,
+            "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin-top:24px;\"><tr>{button}\
+             <td style=\"font-size:13px;color:{SECONDARY};\">{in_all}</td></tr></table>\n\
+             </td></tr>\n\
+             <tr><td style=\"padding:16px 8px 0;font-size:12px;line-height:1.5;color:{SECONDARY};\">{}</td></tr>\n\
+             </table></td></tr></table>\n</body></html>",
+            escape(&self.footer())
+        );
+        html
+    }
+}
+
+/// The page of the repository on the dashboard when its address is known, on GitHub otherwise.
+fn repository_href(repo: &RepoStats, dashboard: Option<&str>) -> Option<String> {
+    let Some(dashboard) = dashboard else {
+        return (!repo.html_url.is_empty()).then(|| repo.html_url.clone());
+    };
+    let mut fragment = String::new();
+    for byte in repo.name.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            fragment.push(byte as char);
+        } else {
+            let _ = write!(fragment, "%{byte:02X}");
+        }
+    }
+    Some(format!("{}/repository.html#{fragment}", dashboard.trim_end_matches('/')))
 }
 
 fn label<T: serde::Serialize>(value: &T) -> String {
@@ -193,173 +565,33 @@ fn label<T: serde::Serialize>(value: &T) -> String {
         .unwrap_or_default()
 }
 
-fn text(found: &[(&RepoStats, &Vulnerability)], found_in_images: &[NewImageVulnerability], left: usize, dashboard: Option<&str>) -> String {
-    let mut text = String::new();
-    for (id, hits) in by_advisory(found) {
-        let _ = writeln!(text, "{id}  https://osv.dev/vulnerability/{id}");
-        for (repo, vuln) in hits {
-            let scanner = vuln.scanner.as_ref().map(label).unwrap_or_default();
-            let _ = writeln!(text, "  {}: {} {} ({})", repo.name, vuln.artifact, vuln.version, scanner);
-        }
-        text.push('\n');
-    }
-    if !found_in_images.is_empty() {
-        text.push_str("Container images\n\n");
-    }
-    for (id, hits) in images_by_advisory(found_in_images) {
-        let _ = writeln!(text, "{id}  https://osv.dev/vulnerability/{id}");
-        for hit in hits {
-            let _ = writeln!(
-                text,
-                "  {}: {} {}, fixed in {} ({}), run by {}",
-                hit.image,
-                hit.vuln.package,
-                hit.vuln.version,
-                hit.vuln.fixed_in,
-                label(&hit.vuln.severity),
-                hit.repos.join(", ")
-            );
-        }
-        text.push('\n');
-    }
-    if left > 0 {
-        let _ = writeln!(text, "And {left} more, on the dashboard.\n");
-    }
-    if let Some(dashboard) = dashboard {
-        let _ = writeln!(text, "{dashboard}");
-    }
-    text
+fn plural(count: usize, one: &'static str, many: &'static str) -> &'static str {
+    if count == 1 { one } else { many }
+}
+
+fn counted(count: usize, one: &'static str, many: &'static str) -> String {
+    format!("{count} {}", plural(count, one, many))
 }
 
 const FONT: &str = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-const MONO: &str = "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace";
-const MUTED: &str = "#475569";
-const BORDER: &str = "#cbd5e1";
-const PRIMARY: &str = "#0369a1";
-const DANGER: &str = "#b91c1c";
-
-fn card_header(html: &mut String, id: &str) {
-    let id = escape(id);
-    let _ = writeln!(
-        html,
-        "<tr><td style=\"padding:0 0 12px;\">\
-         <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" \
-         style=\"background:#ffffff;border:1px solid {BORDER};border-left:4px solid {DANGER};border-radius:8px;\">\
-         <tr><td style=\"padding:14px 18px 6px;\"><a href=\"https://osv.dev/vulnerability/{id}\" \
-         style=\"font-family:{MONO};font-size:15px;font-weight:600;color:{DANGER};text-decoration:none;\">{id}</a></td></tr>"
-    );
-}
-
-const CARD_END: &str = "<tr><td style=\"padding:0 0 8px;\"></td></tr></table></td></tr>\n";
-
-fn section_title(html: &mut String, title: &str) {
-    let _ = writeln!(
-        html,
-        "<tr><td style=\"padding:10px 4px 8px;font-size:13px;font-weight:600;letter-spacing:0.04em;\
-         text-transform:uppercase;color:{MUTED};\">{title}</td></tr>"
-    );
-}
-
-/// Tables and inline styles in the light slate palette: mail clients drop stylesheets and most of CSS.
-fn html(found: &[(&RepoStats, &Vulnerability)], found_in_images: &[NewImageVulnerability], left: usize, dashboard: Option<&str>) -> String {
-    let mut parts = Vec::new();
-    if !found.is_empty() {
-        let repos: HashSet<&str> = found.iter().map(|(repo, _)| repo.name.as_str()).collect();
-        let noun = if found.len() == 1 { "vulnerability" } else { "vulnerabilities" };
-        let place = if repos.len() == 1 {
-            "1 repository".to_string()
-        } else {
-            format!("{} repositories", repos.len())
-        };
-        parts.push(format!("{} new {noun} in the dependencies of {place}", found.len()));
-    }
-    if !found_in_images.is_empty() {
-        let images: HashSet<&str> = found_in_images.iter().map(|hit| hit.image).collect();
-        let noun = if found_in_images.len() == 1 { "vulnerability" } else { "vulnerabilities" };
-        let place = if images.len() == 1 {
-            "1 container image".to_string()
-        } else {
-            format!("{} container images", images.len())
-        };
-        parts.push(format!("{} new high or critical {noun} in {place}", found_in_images.len()));
-    }
-    let summary = parts.join("; ");
-    let mut html = format!(
-        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\
-         <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
-         <meta name=\"color-scheme\" content=\"light\"><title>Elaine</title></head>\n\
-         <body style=\"margin:0;padding:0;background:#f1f5f9;\">\n\
-         <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f1f5f9;\">\
-         <tr><td align=\"center\" style=\"padding:28px 12px;\">\n\
-         <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" \
-         style=\"max-width:680px;font-family:{FONT};color:#0f172a;\">\n\
-         <tr><td style=\"padding:0 4px 4px;font-size:22px;font-weight:700;\">Elaine\
-         <span style=\"font-weight:400;color:{MUTED};\"> / new vulnerabilities</span></td></tr>\n\
-         <tr><td style=\"padding:0 4px 22px;font-size:15px;color:{MUTED};\">{summary}, since the previous scan.</td></tr>\n"
-    );
-    if !found.is_empty() && !found_in_images.is_empty() {
-        section_title(&mut html, "Dependencies");
-    }
-    for (id, hits) in by_advisory(found) {
-        card_header(&mut html, id);
-        for (repo, vuln) in hits {
-            let scanner = vuln.scanner.as_ref().map(label).unwrap_or_default();
-            let _ = writeln!(
-                html,
-                "<tr><td style=\"padding:6px 18px;border-top:1px solid #e2e8f0;font-size:14px;\">\
-                 <a href=\"{}\" style=\"font-weight:600;color:{PRIMARY};text-decoration:none;\">{}</a>\
-                 <span style=\"font-family:{MONO};font-size:13px;\">&nbsp;&nbsp;{} {}</span>\
-                 <span style=\"font-size:12px;color:{MUTED};\">&nbsp;&nbsp;{}</span></td></tr>",
-                escape(&repo.html_url),
-                escape(&repo.name),
-                escape(&vuln.artifact),
-                escape(&vuln.version),
-                escape(&scanner)
-            );
-        }
-        html.push_str(CARD_END);
-    }
-    if !found_in_images.is_empty() {
-        section_title(&mut html, "Container images");
-    }
-    for (id, hits) in images_by_advisory(found_in_images) {
-        card_header(&mut html, id);
-        for hit in hits {
-            let _ = writeln!(
-                html,
-                "<tr><td style=\"padding:6px 18px;border-top:1px solid #e2e8f0;font-size:14px;\">\
-                 <span style=\"font-family:{MONO};font-weight:600;\">{}</span>\
-                 <span style=\"font-size:12px;color:{DANGER};font-weight:600;\">&nbsp;&nbsp;{}</span><br>\
-                 <span style=\"font-family:{MONO};font-size:13px;\">{} {} &rarr; {}</span><br>\
-                 <span style=\"font-size:12px;color:{MUTED};\">run by {}</span></td></tr>",
-                escape(hit.image),
-                escape(&label(&hit.vuln.severity)),
-                escape(&hit.vuln.package),
-                escape(&hit.vuln.version),
-                escape(&hit.vuln.fixed_in),
-                escape(&hit.repos.join(", "))
-            );
-        }
-        html.push_str(CARD_END);
-    }
-    if left > 0 {
-        let _ = writeln!(
-            html,
-            "<tr><td style=\"padding:8px 4px 0;font-size:14px;color:{MUTED};\">And {left} more, on the dashboard.</td></tr>"
-        );
-    }
-    if let Some(dashboard) = dashboard {
-        let _ = writeln!(
-            html,
-            "<tr><td style=\"padding:14px 4px 0;\"><a href=\"{}\" style=\"display:inline-block;padding:9px 18px;\
-             background:{PRIMARY};color:#ffffff;border-radius:6px;font-size:14px;font-weight:600;\
-             text-decoration:none;\">Open elaine</a></td></tr>",
-            escape(dashboard)
-        );
-    }
-    html.push_str("</table></td></tr></table>\n</body></html>\n");
-    html
-}
+const MONO: &str = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace";
+const PAGE: &str = "#E7E8EA";
+const CARD: &str = "#FBFBFB";
+const WELL: &str = "#F4F3F4";
+const INK: &str = "#13181C";
+const SECONDARY: &str = "#4A5258";
+const DIVIDER: &str = "#C9CDD1";
+const BLUE: &str = "#1E56D9";
+const BLUE_TEXT: &str = "#1A47B0";
+const BLUE_TINT: &str = "#DCE5FA";
+const ORANGE: &str = "#C2441A";
+const DARK: &str = "#13181C";
+const ON_DARK: &str = "#F4F3F4";
+const DARK_SECONDARY: &str = "#B8BEC4";
+const DARK_ORANGE: &str = "#FF6835";
+const DARK_BLUE: &str = "#7FA2F0";
+/// The violet of the favicon, the mark of elaine.
+const MARK: &str = "#8B5CF6";
 
 fn escape(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
@@ -545,12 +777,88 @@ mod tests {
         assert_eq!(found, ["redis:7 CVE-2 web"]);
     }
 
+    fn with_manifest(mut repo: RepoStats, json: &str) -> RepoStats {
+        repo.manifest = serde_json::from_str(json).unwrap();
+        repo
+    }
+
+    #[test]
+    fn the_mail_lists_each_repository_once_the_most_exposed_first() {
+        let lab = repo("lab", Some(&[("serde", "RUSTSEC-1"), ("tokio", "RUSTSEC-2")]));
+        let mut web = with_manifest(
+            repo("web", Some(&[])),
+            r#"{ "schema_version": 1, "name": "web", "tier": "tier2", "environments": [ { "name": "prod", "type": "production", "ingress": "local" } ] }"#,
+        );
+        web.containers = Some(vec!["redis:7".into()]);
+        let mut api = with_manifest(
+            repo("api", Some(&[("log4j", "GHSA-1")])),
+            r#"{ "schema_version": 1, "name": "api", "tier": "tier1", "stewards": ["Ada", "Ada"], "environments": [ { "name": "prod", "type": "production", "ingress": "internet" } ] }"#,
+        );
+        api.containers = Some(vec!["redis:7".into()]);
+        let projects = [lab, web, api];
+        let images = BTreeMap::from([("redis:7".to_string(), scanned(&[("redis", "CVE-9", Severity::Critical)]))]);
+        let current = Scan {
+            projects: &projects,
+            images: &images,
+        };
+        let found = new_vulnerabilities(Some(&[]), &projects);
+        let found_in_images = new_image_vulnerabilities(Some(&BTreeMap::from([("nginx:1".to_string(), scanned(&[]))])), &current);
+        let mail = Mail::compose(&found, &found_in_images, &projects);
+
+        let listed: Vec<_> = mail
+            .repositories
+            .iter()
+            .map(|t| format!("{} {} {}", t.repo.name, t.label(), mail.findings(t).len()))
+            .collect();
+        assert_eq!(listed, ["api Tier 1 · internet 2", "web Tier 2 · local 1", "lab No manifest 2"]);
+        assert_eq!(mail.repositories[0].stewards().as_deref(), Some("Stewards: Ada"));
+        assert_eq!(mail.subject(), "Elaine: 4 new vulnerabilities, 2 in tier 1");
+        let numbers: Vec<_> = mail.numbers().into_iter().map(|(n, what, _)| format!("{n} {what}")).collect();
+        assert_eq!(
+            numbers,
+            [
+                "2 in tier 1 or 2, reachable from outside",
+                "3 repositories touched",
+                "1 container image, fix available"
+            ]
+        );
+        let text = mail.text(Some("https://elaine.example.com/"));
+        assert!(text.find("api  (Tier 1").unwrap() < text.find("web  (Tier 2").unwrap());
+        assert!(text.contains("https://elaine.example.com/repository.html#api"));
+    }
+
+    #[test]
+    fn a_mail_lists_at_most_its_cap_of_entries() {
+        let many: Vec<(String, String)> = (0..MOST_LISTED + 3).map(|i| (format!("pkg{i}"), format!("GHSA-{i}"))).collect();
+        let pairs: Vec<(&str, &str)> = many.iter().map(|(a, id)| (a.as_str(), id.as_str())).collect();
+        let projects = [repo("core", Some(&pairs))];
+        let found = new_vulnerabilities(Some(&[]), &projects);
+        let mail = Mail::compose(&found, &[], &projects);
+        assert_eq!(mail.repositories[0].rows(), MOST_LISTED);
+        assert_eq!(mail.left, 3);
+    }
+
     #[test]
     fn the_mail_escapes_what_the_repositories_declare() {
-        let current = [repo("core", Some(&[("<img src=x>", "GHSA-1")]))];
-        let found = new_vulnerabilities(Some(&[]), &current);
-        let html = html(&found, &[], 0, Some("https://elaine.example.com"));
-        assert!(!html.contains("<img"));
-        assert!(html.contains("&lt;img src=x&gt;"));
+        let mut core = with_manifest(
+            repo("<b>core</b>", Some(&[("<img src=x>", "GHSA-<1>")])),
+            r#"{ "schema_version": 1, "name": "core", "stewards": ["<script>alert(1)</script>"] }"#,
+        );
+        core.containers = Some(vec!["<i>redis</i>:7".into()]);
+        let projects = [core];
+        let images = BTreeMap::from([("<i>redis</i>:7".to_string(), scanned(&[("<u>libc</u>", "CVE-1", Severity::High)]))]);
+        let current = Scan {
+            projects: &projects,
+            images: &images,
+        };
+        let found = new_vulnerabilities(Some(&[]), &projects);
+        let found_in_images = new_image_vulnerabilities(Some(&BTreeMap::from([("nginx:1".to_string(), scanned(&[]))])), &current);
+        for dashboard in [Some("https://elaine.example.com"), None] {
+            let html = Mail::compose(&found, &found_in_images, &projects).html(dashboard);
+            for raw in ["<img", "<b>", "<script", "<i>", "<u>", "GHSA-<1>"] {
+                assert!(!html.contains(raw), "{raw} reached the mail as markup");
+            }
+            assert!(html.contains("&lt;img src=x&gt;") && html.contains("&lt;script&gt;") && html.contains("&lt;i&gt;redis"));
+        }
     }
 }

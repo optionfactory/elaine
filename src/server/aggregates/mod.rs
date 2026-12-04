@@ -5,6 +5,7 @@ mod security;
 pub(crate) use governance::FRAMEWORKS;
 pub use governance::Governance;
 pub use inventory::Inventory;
+pub(crate) use security::Exposure;
 pub use security::Security;
 
 use crate::images::ImageScan;

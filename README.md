@@ -119,7 +119,7 @@ It runs as user 950 in `/scan`: the configuration file, and the key of the app, 
 
 ### Mail on new vulnerabilities
 
-With `alerts`, the server mails the vulnerabilities each push brings that the previous one did not have (at most 200 listed in one mail, the subject counting them all, the rest on the dashboard):
+With `alerts`, the server mails the vulnerabilities each push brings that the previous one did not have (at most 200 listed in one mail, the subject counting them all and how many touch a tier 1 repository, the rest on the dashboard):
 
 ```json
 {
@@ -143,6 +143,16 @@ ones whose manifest declares the lifecycle `prototype` or `end-of-life`: they st
 them. A repository without a manifest, or without a lifecycle in it, is mailed. One that leaves `prototype` is mailed
 from then on only for what is new: what it already had is not announced. The push answers without waiting for the mail;
 a mail that fails is only logged.
+
+The mail lists the new vulnerabilities by repository: the highest tier first, then the widest ingress of its
+environments (the internet first), then the most new vulnerabilities; without a manifest, a repository counts as tier
+4 with unknown exposure, as on the risk matrix. Each repository comes with its tier and exposure, marked when it is in
+tier 1 or 2 and reachable from outside as on the risk matrix, its stewards as its manifest writes them, and a link to
+its page on the dashboard (to GitHub when the server has no `login`, hence no `public_url`). A vulnerability of an
+image appears under every repository that runs it. Above them, how many of the new vulnerabilities touch a tier 1 or 2
+repository reachable from outside, how many repositories they touch and, when there are some, how many images; below,
+how many shipped vulnerabilities the live repositories have in all. The mail is HTML with a plain-text alternative that
+says the same, and loads nothing from elsewhere.
 
 The container images follow the same rules, with the image compared without its tag (moving a repository to a newer tag
 does not announce again what the newer tag still has), and only their fixable high and critical vulnerabilities are

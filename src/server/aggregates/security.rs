@@ -121,7 +121,7 @@ pub struct WorstRow {
 
 /// Network exposure classification, from most to least permissive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Exposure {
+pub(crate) enum Exposure {
     Internet,
     RestrictedVpn,
     RestrictedIp,
@@ -133,8 +133,22 @@ enum Exposure {
 }
 
 impl Exposure {
+    /// The widest ingress of the environments of a repository; without a manifest, unknown.
+    pub(crate) fn of(p: &RepoStats) -> Self {
+        p.manifest.as_ref().map(Exposure::from_manifest).unwrap_or(Exposure::Unknown)
+    }
+
+    /// Reachable from beyond the organization's own network, even through a restriction: with tier 1 or 2, what to
+    /// look at first.
+    pub(crate) fn reaches_outside(self) -> bool {
+        matches!(
+            self,
+            Exposure::Internet | Exposure::RestrictedVpn | Exposure::RestrictedIp | Exposure::RestrictedGeoIp | Exposure::RestrictedPam
+        )
+    }
+
     /// Lower = more permissive; the most permissive ingress across environments wins.
-    fn priority(self) -> u32 {
+    pub(crate) fn priority(self) -> u32 {
         match self {
             Exposure::Internet => 0,
             Exposure::RestrictedVpn => 1,
@@ -358,7 +372,7 @@ impl Risk {
             .filter(|p| !p.is_unclassified_fork())
             .map(|p| {
                 let tier = p.manifest.as_ref().and_then(|m| m.tier).unwrap_or(ServiceTier::Tier4);
-                let exposure = p.manifest.as_ref().map(Exposure::from_manifest).unwrap_or(Exposure::Unknown);
+                let exposure = Exposure::of(p);
                 let vulns = p.vulnerability_counts().map(|(shipped, _)| shipped).unwrap_or(0);
                 let outdated = p.outdated_dependencies.as_ref().map(|v| v.len()).unwrap_or(0);
                 (*p, tier, exposure, vulns, outdated)
