@@ -18,6 +18,8 @@ pub struct Governance {
     pub stewards_recap: Vec<StewardRecap>,
     /// Stewards written as an email, one row per repository and email, sorted by repository.
     pub steward_emails: Vec<StewardEmailRow>,
+    /// Live repositories whose manifest declares them end-of-life, sorted by name: they should be archived on GitHub.
+    pub end_of_life_unarchived: Vec<RepoRef>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -133,12 +135,20 @@ impl Governance {
             .collect();
         steward_emails.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.written.cmp(&b.written)));
 
+        let mut end_of_life_unarchived: Vec<RepoRef> = live
+            .iter()
+            .filter(|p| matches!(p.manifest.as_ref().and_then(|m| m.lifecycle), Some(LifecycleType::EndOfLife)))
+            .map(|p| RepoRef::of(p))
+            .collect();
+        end_of_life_unarchived.sort_by(|a, b| a.name.cmp(&b.name));
+
         Self {
             coverage,
             with_compliance: compliances.len(),
             missing: live.len() - compliances.len(),
             stewards_recap,
             steward_emails,
+            end_of_life_unarchived,
         }
     }
 }
@@ -219,5 +229,15 @@ mod tests {
         assert_eq!(emails, [("app", "Gabriele Gustin"), ("svc", "Gabriele Gustin")]);
         assert!(agg.inventory.assignments.iter().all(|a| a.steward == "Gabriele Gustin"));
         assert_eq!(agg.inventory.assignments.len(), 3);
+    }
+
+    #[test]
+    fn end_of_life_repositories_not_archived_are_listed() {
+        let end_of_life = with_manifest(repo("old", false), r#"{ "schema_version": 1, "name": "old", "lifecycle": "end-of-life" }"#);
+        let archived = with_manifest(repo("gone", true), r#"{ "schema_version": 1, "name": "gone", "lifecycle": "end-of-life" }"#);
+        let active = with_manifest(repo("svc", false), r#"{ "schema_version": 1, "name": "svc", "lifecycle": "active" }"#);
+        let agg = Aggregates::calculate(&[end_of_life, archived, active], &Default::default());
+        let names: Vec<_> = agg.governance.end_of_life_unarchived.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, ["old"]);
     }
 }

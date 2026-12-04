@@ -1385,6 +1385,10 @@ table.steward-emails {
     grid-template-columns: 1fr auto auto;
 }
 
+table.end-of-life {
+    grid-template-columns: 1fr;
+}
+
 @media (min-width: 1024px) {
     table td.no-manifest {
         grid-column: span 3;

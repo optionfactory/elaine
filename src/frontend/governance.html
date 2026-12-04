@@ -119,6 +119,19 @@
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
         </staleness-grid>
+
+        <h2>End-of-life repositories not archived</h2>
+        <p class="section-intro">
+            Live repositories whose <code>elaine.yaml</code> declares an <em>end-of-life</em> lifecycle but that are
+            not archived on GitHub. An end-of-life project is no longer developed, deployed or running, so it should be
+            archived; until it is, elaine keeps scanning it and it keeps showing up on these pages. Archive these
+            repositories on GitHub.
+        </p>
+
+        <end-of-life-grid>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+        </end-of-life-grid>
     </section>
     </main>
 
@@ -242,6 +255,22 @@
         </table>
     </template>
 
+    <template id="end-of-life-template">
+        <p data-tpl-if="self.length == 0">Every end-of-life repository is archived on GitHub.</p>
+        <table class="end-of-life" data-tpl-if="self.length > 0">
+            <thead>
+                <tr>
+                    <th>Repository</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr data-tpl-each="self" data-tpl-var="r">
+                    <td><span class="repo-link"><a data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></span></td>
+                </tr>
+            </tbody>
+        </table>
+    </template>
+
     <script type="module">
         import { Templates, registry } from "ftl";
         import { authenticate, setupNavSpy, repositoryHref, stewardHref, relativeTime, exactTime } from "/elaine.js";
@@ -290,6 +319,7 @@
 
         Templates.fromSelector('#stewards-recap-template').withOverlay(g.stewards_recap).renderToSelector('stewards-recap-grid');
         Templates.fromSelector('#steward-emails-template').withOverlay(g.steward_emails).renderToSelector('steward-emails-grid');
+        Templates.fromSelector('#end-of-life-template').withOverlay(g.end_of_life_unarchived).renderToSelector('end-of-life-grid');
 
         const staleness = await http.get('/api/staleness').fetchJson();
         const enriched = staleness
