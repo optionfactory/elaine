@@ -34,293 +34,242 @@
         </nav>
         <nav aria-label="Sections">
             <a href="#overview">Overview</a>
-            <a href="#manifest">Manifest</a>
-            <a href="#compliance">Compliance</a>
             <a href="#vulnerabilities">Vulnerabilities</a>
             <a href="#images">Container images</a>
             <a href="#outdated">Outdated</a>
             <a href="#failures">Scanner failures</a>
+            <a href="#manifest">Manifest</a>
+            <a href="#compliance">Compliance</a>
         </nav>
     </header>
 
     <main>
     <section id="overview">
-        <repository-summary>
+        <repository-title>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
-        </repository-summary>
+        </repository-title>
+        <metrics-strip class="notes"></metrics-strip>
     </section>
 
-    <section id="manifest">
-        <h2>Manifest</h2>
-        <manifest-grid>
-            <skeleton-row></skeleton-row>
-        </manifest-grid>
-    </section>
+    <repository-columns>
+        <repository-tables>
+            <section id="vulnerabilities">
+                <section-title>
+                    <h2>Shipped vulnerabilities</h2>
+                    <p>
+                        As OSV reports them, one row per package and installed version. The scanners record no
+                        severity and no fixed version: the advisory has both.
+                    </p>
+                </section-title>
+                <vulnerabilities-grid>
+                    <skeleton-row></skeleton-row>
+                </vulnerabilities-grid>
+            </section>
 
-    <section id="compliance">
-        <h2>Compliance</h2>
-        <compliance-grid>
-            <skeleton-row></skeleton-row>
-        </compliance-grid>
-    </section>
+            <section id="build-only" hidden>
+                <section-title>
+                    <h2>Build and test only</h2>
+                    <p>In test, dev or build dependencies, which do not ship: listed here, never counted as shipped.</p>
+                </section-title>
+                <build-only-grid></build-only-grid>
+            </section>
 
-    <section id="vulnerabilities">
-        <h2>Known vulnerabilities</h2>
-        <p class="section-intro">
-            Vulnerabilities of the dependencies, as OSV reports them, one row per package and installed version.
-            The scanners do not record a severity or a fixed version for these: the advisory has both. Packages tagged
-            build and test are only in test, dev or build dependencies, which do not ship; they come last.
-        </p>
-        <vulnerabilities-grid>
-            <skeleton-row></skeleton-row>
-        </vulnerabilities-grid>
-    </section>
+            <section id="images">
+                <section-title>
+                    <h2>Container images</h2>
+                    <p>
+                        The images it runs, from its pinch configurations and Ansible playbooks. Only the
+                        vulnerabilities that already have a fix are listed, grouped by severity: a newer image removes them.
+                    </p>
+                </section-title>
+                <images-grid>
+                    <skeleton-row></skeleton-row>
+                </images-grid>
+            </section>
 
-    <section id="images">
-        <h2>Container images</h2>
-        <p class="section-intro">
-            The images this repository runs, from its pinch configurations and Ansible playbooks. Only the
-            vulnerabilities that already have a fix are listed, grouped by severity: a newer image removes them.
-        </p>
-        <images-grid>
-            <skeleton-row></skeleton-row>
-        </images-grid>
-    </section>
+            <section id="outdated">
+                <section-title>
+                    <h2>Outdated dependencies</h2>
+                </section-title>
+                <outdated-grid>
+                    <skeleton-row></skeleton-row>
+                </outdated-grid>
+            </section>
 
-    <section id="outdated">
-        <h2>Outdated dependencies</h2>
-        <outdated-grid>
-            <skeleton-row></skeleton-row>
-        </outdated-grid>
-    </section>
+            <section id="failures">
+                <section-title>
+                    <h2>Scanner failures</h2>
+                    <p>A failed check means its numbers above are unknown, not zero, until it succeeds again.</p>
+                </section-title>
+                <failures-grid>
+                    <skeleton-row></skeleton-row>
+                </failures-grid>
+            </section>
+        </repository-tables>
 
-    <section id="failures">
-        <h2>Scanner failures</h2>
-        <p class="section-intro">
-            A failed check means its numbers above are <em>unknown</em>, not zero, until it succeeds again.
-        </p>
-        <failures-grid>
-            <skeleton-row></skeleton-row>
-        </failures-grid>
-    </section>
+        <aside>
+            <section id="manifest">
+                <section-title>
+                    <h2>Manifest</h2>
+                </section-title>
+                <manifest-grid>
+                    <skeleton-row></skeleton-row>
+                </manifest-grid>
+            </section>
+
+            <section id="environments">
+                <section-title>
+                    <h2>Environments</h2>
+                </section-title>
+                <environments-grid></environments-grid>
+            </section>
+
+            <section id="compliance">
+                <section-title>
+                    <h2>Compliance</h2>
+                </section-title>
+                <compliance-grid>
+                    <skeleton-row></skeleton-row>
+                </compliance-grid>
+            </section>
+
+            <section id="files" hidden>
+                <section-title>
+                    <h2>Files found</h2>
+                    <p>What the scanners found in the repository to look for container images and configurations.</p>
+                </section-title>
+                <files-grid></files-grid>
+            </section>
+        </aside>
+    </repository-columns>
     </main>
 
-    <template id="summary-template">
-        <h2><a data-tpl-href="html_url" target="_blank" rel="noopener noreferrer">{{ name }}</a></h2>
-        <p>{{ description ?? 'no description' }}</p>
-        <badges>
-            <badge data-tpl-if="private" class="private">Private</badge>
-            <badge data-tpl-if="!private" class="public">Public</badge>
-            <badge data-tpl-if="fork" class="fork">Fork</badge>
-            <badge data-tpl-if="disabled" class="disabled">Disabled</badge>
-            <badge data-tpl-if="archived" class="archived">Archived</badge>
-            <badge data-tpl-if="unclassified_fork" class="unclassified-fork">Unclassified fork</badge>
-            <badge data-tpl-if="!manifest && !unclassified_fork" class="nomanifest">No manifest</badge>
-            <badge data-tpl-if="manifest?.tier" class="tier">{{ manifest.tier }}</badge>
-            <badge data-tpl-if="manifest?.lifecycle" class="lifecycle">{{ manifest.lifecycle }}</badge>
-            <badge data-tpl-if="failed_checks > 0" class="failed-checks">{{ failed_checks }} check{{ failed_checks > 1 ? 's' : '' }} failed</badge>
-        </badges>
-        <info-group>
-            <info-item>
-                <span class="label">Created</span>
-                <span class="value" data-tpl-title="created.exact">{{ created.relative }}</span>
-            </info-item>
-            <info-item>
-                <span class="label">Last push</span>
-                <span class="value" data-tpl-title="pushed.exact">{{ pushed.relative }}</span>
-            </info-item>
-            <info-item>
-                <span class="label">Updated</span>
-                <span class="value" data-tpl-title="updated.exact">{{ updated.relative }}</span>
-            </info-item>
-            <info-item>
-                <span class="label">GitHub</span>
-                <span class="value"><a data-tpl-href="html_url" target="_blank" rel="noopener noreferrer">{{ html_url.replace('https://', '') }}</a></span>
-            </info-item>
-        </info-group>
+    <template id="title-template">
+        <page-title>
+            <p class="eyebrow">{{ eyebrow }}</p>
+            <h2>{{ name }}</h2>
+            <p>
+                {{ description_text }}
+                {{ kind }}, created <time data-tpl-datetime="created.iso" data-tpl-title="created.exact">{{ created.relative }}</time>,
+                last pushed <time data-tpl-datetime="pushed.iso" data-tpl-title="pushed.exact">{{ pushed.relative }}</time>,
+                updated <time data-tpl-datetime="updated.iso" data-tpl-title="updated.exact">{{ updated.relative }}</time>.
+                <span data-tpl-if="manifest && stewards.length == 0">No steward declared.</span>
+                <span data-tpl-if="stewards.length > 0">Stewards: <span data-tpl-each="stewards" data-tpl-var="s"><a data-tpl-href="s.href">{{ s.name }}</a>{{ s.separator }}</span></span>
+            </p>
+        </page-title>
+        <exception-pills>
+            <exception-pill data-tpl-each="exceptions" data-tpl-var="e" data-tpl-class="e.kind">{{ e.text }}</exception-pill>
+            <a class="github-link" data-tpl-href="html_url" target="_blank" rel="noopener noreferrer">{{ html_url.replace('https://', '') }}</a>
+        </exception-pills>
     </template>
 
-    <template id="manifest-template">
-        <p class="nothing" data-tpl-if="!manifest && !unclassified_fork">No manifest: this repository has no <code>elaine.yaml</code>, so it declares nothing.</p>
-        <p class="nothing" data-tpl-if="unclassified_fork">
-            Unclassified fork: no manifest declares it, so its dependencies are not scanned. Give it a
-            manifest in the central manifests repository if the organization ships it; archive it otherwise.
-        </p>
-        <p class="section-intro" data-tpl-if="manifest_central">
-            Declared in the central manifests repository: this repository has no <code>elaine.yaml</code> of its own.
-        </p>
-        <info-group data-tpl-if="manifest">
-            <info-item>
-                <span class="label">Type</span>
-                <span class="value">{{ manifest.type ?? 'unspecified' }}</span>
-            </info-item>
-            <info-item>
-                <span class="label">Tier</span>
-                <span class="value">{{ manifest.tier ?? 'unspecified' }}</span>
-            </info-item>
-            <info-item>
-                <span class="label">Lifecycle</span>
-                <span class="value">{{ manifest.lifecycle ?? 'unspecified' }}</span>
-            </info-item>
-            <info-item>
-                <span class="label">Stewards</span>
-                <span class="value">
-                    <span data-tpl-if="stewards.length == 0">unspecified</span>
-                    <steward-links data-tpl-if="stewards.length > 0">
-                        <a data-tpl-each="stewards" data-tpl-var="s" data-tpl-href="s.href">{{ s.name }}</a>
-                    </steward-links>
-                </span>
-            </info-item>
-            <info-item>
-                <span class="label">Commissioner / Channel</span>
-                <span class="value">{{ manifest.commissioner ?? 'unspecified' }} / {{ manifest.channel ?? 'unspecified' }}</span>
-            </info-item>
-            <info-item>
-                <span class="label">Authentication</span>
-                <span class="value">{{ manifest.authentication?.join(', ') ?? 'unspecified' }}</span>
-            </info-item>
-            <info-item>
-                <span class="label">Sensitivity</span>
-                <span class="value">{{ manifest.sensitivity?.join(', ') ?? 'unspecified' }}</span>
-            </info-item>
-        </info-group>
-        <h3 data-tpl-if="manifest">Environments</h3>
-        <p class="nothing" data-tpl-if="manifest && environments.length == 0">No environments declared.</p>
-        <table class="environments" data-tpl-if="environments.length > 0">
-            <thead>
-                <tr>
-                    <th>Environment</th>
-                    <th>Type</th>
-                    <th>Platform</th>
-                    <th>Ingress</th>
-                    <th>Domains</th>
-                    <th>Certificates</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr data-tpl-each="environments" data-tpl-var="env">
-                    <td><strong>{{ env.name }}</strong></td>
-                    <td>{{ env.type }}</td>
-                    <td>{{ env.platform ?? 'unspecified' }}</td>
-                    <td>{{ env.ingress ?? 'unspecified' }}</td>
-                    <td>{{ env.domains?.join(', ') ?? 'none' }}</td>
-                    <td>{{ env.certificates ?? 'unspecified' }}</td>
-                </tr>
-            </tbody>
-        </table>
+    <template id="numbers-template">
+        <a data-tpl-each="self" data-tpl-var="n" data-tpl-href="n.href" data-tpl-class="n.state">
+            <strong>{{ n.figure }}</strong>
+            <span>{{ n.label }}</span>
+            <small>{{ n.note }}</small>
+        </a>
     </template>
 
-    <template id="compliance-template">
-        <p class="nothing" data-tpl-if="!manifest">No manifest, so no compliance declared.</p>
-        <p class="nothing" data-tpl-if="manifest && frameworks.length == 0">The manifest has no compliance block.</p>
-        <table class="compliance-status" data-tpl-if="frameworks.length > 0">
-            <thead>
-                <tr>
-                    <th>Framework</th>
-                    <th>Declared</th>
-                    <th>Status</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr data-tpl-each="frameworks" data-tpl-var="f">
-                    <td><strong>{{ f.label }}</strong></td>
-                    <td>{{ f.value }}</td>
-                    <td>
-                        <tag data-tpl-if="f.pending" class="pending">pending</tag>
-                        <tag data-tpl-if="!f.pending" class="assessed">assessed</tag>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
+    <template id="packages-template">
+        <scroll-box>
+            <table class="listing stacks">
+                <thead>
+                    <tr>
+                        <th scope="col">Package</th>
+                        <th scope="col">Installed</th>
+                        <th scope="col">Advisories</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr data-tpl-each="self" data-tpl-var="p">
+                        <td class="package">
+                            <span class="code strong">{{ p.artifact }}</span>
+                            <small data-tpl-if="p.modules.length <= 3">{{ p.where }}</small>
+                            <details data-tpl-if="p.modules.length > 3">
+                                <summary>{{ p.modules.length }} modules · {{ p.scanner }}</summary>
+                                <small>{{ p.modules.join(', ') }}</small>
+                            </details>
+                        </td>
+                        <td class="code">{{ p.version }}<span class="cell-label">installed</span></td>
+                        <td class="advisories">
+                            <advisory-links>
+                                <a data-tpl-each="p.first_advisories" data-tpl-var="id" class="advisory" data-tpl-href="`https://osv.dev/vulnerability/{id}`" target="_blank" rel="noopener noreferrer">{{ id }}</a>
+                            </advisory-links>
+                            <details data-tpl-if="p.more_advisories.length > 0">
+                                <summary>{{ p.more_advisories.length }} more</summary>
+                                <advisory-links>
+                                    <a data-tpl-each="p.more_advisories" data-tpl-var="id" class="advisory" data-tpl-href="`https://osv.dev/vulnerability/{id}`" target="_blank" rel="noopener noreferrer">{{ id }}</a>
+                                </advisory-links>
+                            </details>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </scroll-box>
     </template>
 
     <template id="vulnerabilities-template">
         <p class="nothing" data-tpl-if="vulnerabilities == null && failures.length == 0">No data: no scanner checked the dependencies of this repository.</p>
         <p class="nothing" data-tpl-if="vulnerabilities == null && failures.length > 0">Unknown: the check failed, see the scanner failures below.</p>
-        <p class="nothing" data-tpl-if="vulnerabilities?.length == 0">No known vulnerabilities.</p>
-        <table class="dependency-vulns" data-tpl-if="packages.length > 0">
-            <thead>
-                <tr>
-                    <th>Package</th>
-                    <th>Installed</th>
-                    <th>Advisories</th>
-                    <th>Modules</th>
-                    <th>Scanner</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr data-tpl-each="packages" data-tpl-var="p">
-                    <td><strong>{{ p.artifact }}</strong> <tag class="build-only" data-tpl-if="p.build_only" title="in a test, dev or build dependency: it does not ship">build and test</tag></td>
-                    <td>{{ p.version }}</td>
-                    <td>
-                        <advisory-links>
-                            <a data-tpl-each="p.advisories" data-tpl-var="id" class="danger" data-tpl-href="`https://osv.dev/vulnerability/{id}`" target="_blank" rel="noopener noreferrer">{{ id }}</a>
-                        </advisory-links>
-                    </td>
-                    <td>
-                        <span data-tpl-if="p.modules.length == 1">{{ p.modules[0] }}</span>
-                        <tooltip data-tpl-if="p.modules.length > 1">
-                            <tag class="dashed" tabindex="0">{{ p.modules.length }} modules</tag>
-                            <pre>{{ p.modules.join('\n') }}</pre>
-                        </tooltip>
-                    </td>
-                    <td>{{ p.scanner }}</td>
-                </tr>
-            </tbody>
-        </table>
+        <p class="nothing" data-tpl-if="vulnerabilities != null && shipped_packages.length == 0">No known vulnerabilities in what it ships.</p>
     </template>
 
     <template id="images-template">
         <p class="nothing" data-tpl-if="containers == null">No data: no scanner looked for container images in this repository.</p>
         <p class="nothing" data-tpl-if="containers?.length == 0">This repository runs no container images.</p>
-        <table class="repository-images" data-tpl-if="images.length > 0">
-            <thead>
-                <tr>
-                    <th>Image</th>
-                    <th>Fixable</th>
-                    <th>High and critical</th>
-                    <th>Scan</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr data-tpl-each="images" data-tpl-var="i">
-                    <td><strong>{{ i.image }}</strong></td>
-                    <td>{{ i.fixable }}</td>
-                    <td>{{ i.serious }}</td>
-                    <td>
-                        <tag data-tpl-if="i.status == 'vulnerable'" data-tpl-class-append="`severity {i.highest}`">up to {{ i.highest }}</tag>
-                        <tag data-tpl-if="i.status == 'clean'" class="severity clean">clean</tag>
-                        <tag data-tpl-if="i.status == 'no-sbom'" class="dashed">no SBOM</tag>
-                        <tag data-tpl-if="i.status == 'failed'" class="dashed" data-tpl-title="i.reason">scan failed</tag>
-                        <tag data-tpl-if="i.status == 'unscanned'" class="dashed">not scanned</tag>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
+        <scroll-box data-tpl-if="images.length > 0">
+            <table class="listing">
+                <thead>
+                    <tr>
+                        <th scope="col">Image</th>
+                        <th scope="col" class="number">Fixable</th>
+                        <th scope="col" class="number">High and critical</th>
+                        <th scope="col">Scan</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr data-tpl-each="images" data-tpl-var="i">
+                        <td class="code strong">{{ i.image }}</td>
+                        <td class="number"><span class="figure">{{ i.fixable }}</span></td>
+                        <td class="number"><span class="figure">{{ i.serious }}</span></td>
+                        <td>
+                            <tag data-tpl-if="i.status == 'vulnerable'" data-tpl-class-append="`severity {i.highest}`">up to {{ i.highest }}</tag>
+                            <tag data-tpl-if="i.status == 'clean'" class="severity clean">clean</tag>
+                            <tag data-tpl-if="i.status == 'no-sbom'" class="dashed">no SBOM</tag>
+                            <tag data-tpl-if="i.status == 'failed'" class="dashed" data-tpl-title="i.reason">scan failed</tag>
+                            <tag data-tpl-if="i.status == 'unscanned'" class="dashed">not scanned</tag>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </scroll-box>
         <image-details data-tpl-if="vulnerable_images.length > 0">
             <details data-tpl-each="vulnerable_images" data-tpl-var="i" data-tpl-open="i.open">
                 <summary>{{ i.image }}: {{ i.counts }}</summary>
                 <severity-group data-tpl-each="i.severities" data-tpl-var="g">
                     <h3><tag data-tpl-class-append="`severity {g.severity}`">{{ g.severity }}</tag> {{ g.vulnerabilities.length }}</h3>
-                    <table class="image-severity-vulns">
-                        <thead>
-                            <tr>
-                                <th>Package</th>
-                                <th>Installed</th>
-                                <th>Fixed in</th>
-                                <th>Advisory</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr data-tpl-each="g.vulnerabilities" data-tpl-var="v">
-                                <td><strong>{{ v.package }}</strong></td>
-                                <td>{{ v.version }}</td>
-                                <td>{{ v.fixed_in }}</td>
-                                <td><a class="danger" data-tpl-href="`https://osv.dev/vulnerability/{v.vuln_id}`" target="_blank" rel="noopener noreferrer">{{ v.vuln_id }}</a></td>
-                            </tr>
-                        </tbody>
-                    </table>
+                    <scroll-box>
+                        <table class="listing">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Package</th>
+                                    <th scope="col">Installed</th>
+                                    <th scope="col">Fixed in</th>
+                                    <th scope="col">Advisory</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr data-tpl-each="g.vulnerabilities" data-tpl-var="v">
+                                    <td class="code strong">{{ v.package }}</td>
+                                    <td class="code">{{ v.version }}</td>
+                                    <td class="code fixed">{{ v.fixed_in }}</td>
+                                    <td><a class="advisory" data-tpl-href="`https://osv.dev/vulnerability/{v.vuln_id}`" target="_blank" rel="noopener noreferrer">{{ v.vuln_id }}</a></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </scroll-box>
                 </severity-group>
             </details>
         </image-details>
@@ -330,53 +279,105 @@
         <p class="nothing" data-tpl-if="outdated_dependencies == null && failures.length == 0">No data: no scanner checked the dependencies of this repository.</p>
         <p class="nothing" data-tpl-if="outdated_dependencies == null && failures.length > 0">Unknown: the check failed, see the scanner failures below.</p>
         <p class="nothing" data-tpl-if="outdated_dependencies?.length == 0">No outdated dependencies.</p>
-        <table class="repository-outdated" data-tpl-if="outdated.length > 0">
-            <thead>
-                <tr>
-                    <th>Package</th>
-                    <th>Current</th>
-                    <th>Latest</th>
-                    <th>Modules</th>
-                    <th>Scanner</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr data-tpl-each="outdated" data-tpl-var="d">
-                    <td><strong>{{ d.artifact }}</strong></td>
-                    <td><tag class="current">{{ d.current }}</tag></td>
-                    <td><tag class="latest">{{ d.latest }}</tag></td>
-                    <td>
-                        <span data-tpl-if="d.modules.length == 1">{{ d.modules[0] }}</span>
-                        <tooltip data-tpl-if="d.modules.length > 1">
-                            <tag class="dashed" tabindex="0">{{ d.modules.length }} modules</tag>
-                            <pre>{{ d.modules.join('\n') }}</pre>
-                        </tooltip>
-                    </td>
-                    <td>{{ d.scanner }}</td>
-                </tr>
-            </tbody>
-        </table>
+        <scroll-box data-tpl-if="outdated.length > 0">
+            <table class="listing stacks">
+                <thead>
+                    <tr>
+                        <th scope="col">Package</th>
+                        <th scope="col">Installed</th>
+                        <th scope="col">Latest</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr data-tpl-each="outdated" data-tpl-var="d">
+                        <td class="package">
+                            <span class="code strong">{{ d.artifact }}</span>
+                            <small data-tpl-if="d.modules.length <= 3">{{ d.where }}</small>
+                            <details data-tpl-if="d.modules.length > 3">
+                                <summary>{{ d.modules.length }} modules · {{ d.scanner }}</summary>
+                                <small>{{ d.modules.join(', ') }}</small>
+                            </details>
+                        </td>
+                        <td class="code">{{ d.current }}<span class="cell-label">installed</span></td>
+                        <td class="code fixed">{{ d.latest }}<span class="cell-label">latest</span></td>
+                    </tr>
+                </tbody>
+            </table>
+        </scroll-box>
     </template>
 
     <template id="failures-template">
         <p class="nothing" data-tpl-if="scanners == 0">No scanner applies to this repository.</p>
         <p class="nothing" data-tpl-if="scanners > 0 && failures.length == 0">Every check passed.</p>
-        <table class="repository-failures" data-tpl-if="failures.length > 0">
-            <thead>
-                <tr>
-                    <th>Scanner</th>
-                    <th>Failed checks</th>
-                    <th>Log</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr data-tpl-each="failures" data-tpl-var="f">
-                    <td><strong>{{ f.scanner }}</strong></td>
-                    <td>{{ f.checks.join(', ') }}</td>
-                    <td><a data-tpl-href="f.log_href" data-tpl-data-scanner="f.scanner" class="log-link">logs</a></td>
-                </tr>
-            </tbody>
-        </table>
+        <scroll-box data-tpl-if="failures.length > 0">
+            <table class="listing">
+                <thead>
+                    <tr>
+                        <th scope="col">Scanner</th>
+                        <th scope="col">Failed checks</th>
+                        <th scope="col" class="number">Log</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr data-tpl-each="failures" data-tpl-var="f">
+                        <td class="code strong">{{ f.scanner }}</td>
+                        <td class="code">{{ f.checks.join(', ') }}</td>
+                        <td class="number"><a data-tpl-href="f.log_href" data-tpl-data-scanner="f.scanner" class="log-link">logs</a></td>
+                    </tr>
+                </tbody>
+            </table>
+        </scroll-box>
+    </template>
+
+    <template id="manifest-template">
+        <p class="nothing" data-tpl-if="!manifest && !unclassified_fork">No manifest: this repository has no <code>elaine.yaml</code>, so it declares nothing.</p>
+        <p class="nothing" data-tpl-if="unclassified_fork">
+            Unclassified fork: no manifest declares it, so its dependencies are not scanned. Give it a
+            manifest in the central manifests repository if the organization ships it; archive it otherwise.
+        </p>
+        <dl class="facts" data-tpl-if="manifest">
+            <div data-tpl-each="facts" data-tpl-var="f">
+                <dt>{{ f.key }}</dt>
+                <dd>{{ f.value }}</dd>
+            </div>
+        </dl>
+        <p class="note" data-tpl-if="manifest_central">
+            Declared in <code>{{ central_file }}</code> of the central manifests repository: this repository has no
+            <code>elaine.yaml</code> of its own.
+        </p>
+    </template>
+
+    <template id="environments-template">
+        <p class="nothing" data-tpl-if="environments.length == 0">No environments declared.</p>
+        <environment-item data-tpl-each="environments" data-tpl-var="env">
+            <p><code>{{ env.name }}</code> {{ env.type }}</p>
+            <dl class="facts">
+                <div data-tpl-each="env.facts" data-tpl-var="f">
+                    <dt>{{ f.key }}</dt>
+                    <dd>{{ f.value }}</dd>
+                </div>
+            </dl>
+        </environment-item>
+    </template>
+
+    <template id="compliance-template">
+        <p class="nothing" data-tpl-if="!manifest">No manifest, so no compliance declared.</p>
+        <p class="nothing" data-tpl-if="manifest && frameworks.length == 0">The manifest has no compliance block.</p>
+        <dl class="facts" data-tpl-if="frameworks.length > 0">
+            <div data-tpl-each="frameworks" data-tpl-var="f">
+                <dt><span class="framework">{{ f.label }}</span> {{ f.value }}</dt>
+                <dd data-tpl-class="f.state">{{ f.status }}</dd>
+            </div>
+        </dl>
+    </template>
+
+    <template id="files-template">
+        <files-group data-tpl-each="self" data-tpl-var="g">
+            <h3>{{ g.title }}</h3>
+            <ul>
+                <li data-tpl-each="g.paths" data-tpl-var="path"><code>{{ path }}</code></li>
+            </ul>
+        </files-group>
     </template>
 
     <template id="not-found-template">
@@ -385,7 +386,7 @@
 
     <script type="module">
         import { Templates } from "ftl";
-        import { authenticate, Dialog, setupNavSpy, stewardHref, relativeTime, exactTime } from "/elaine.js";
+        import { authenticate, Dialog, setupNavSpy, showFirstRows, stewardHref, relativeTime, exactTime } from "/elaine.js";
 
         const { http } = await authenticate();
 
@@ -400,9 +401,13 @@
         };
         const SEVERITIES = ['critical', 'high', 'medium', 'low', 'negligible', 'unknown'];
         const OPEN_IMAGE_VULNERABILITIES = 20;
-        const DETAIL_SECTIONS = ['#manifest', '#compliance', '#vulnerabilities', '#images', '#outdated', '#failures'];
+        const FIRST_ROWS = 10;
+        const FIRST_ADVISORIES = 6;
+        const DETAILS = ['metrics-strip', 'repository-columns'];
 
-        const moment = iso => ({ relative: relativeTime(iso), exact: exactTime(iso) });
+        const moment = iso => ({ iso, relative: relativeTime(iso), exact: exactTime(iso) });
+        const counted = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+        const tierText = tier => tier.replace('tier', 'tier ');
 
         /// One row per key, with the modules (the `project` of each entry) that share it.
         function groupedByKey(entries, keyOf, rowOf) {
@@ -414,11 +419,133 @@
                 if (entry.vuln_id && !row.advisories.includes(entry.vuln_id)) row.advisories.push(entry.vuln_id);
                 rows.set(key, row);
             }
-            return [...rows.values()];
+            return [...rows.values()].map(row => ({
+                ...row,
+                where: [row.modules.filter(Boolean).join(', '), row.scanner].filter(Boolean).join(' · '),
+                first_advisories: row.advisories.slice(0, FIRST_ADVISORIES),
+                more_advisories: row.advisories.slice(FIRST_ADVISORIES),
+            }));
+        }
+
+        function notScannedReason(p) {
+            if (p.unclassified_fork) {
+                return 'not scanned until it has a manifest';
+            }
+            if (p.archived) {
+                return 'not scanned: archived';
+            }
+            if (p.disabled) {
+                return 'not scanned: disabled';
+            }
+            return 'not scanned';
+        }
+
+        /// Why a count of the dependency scanners is missing: the check failed, or it never ran.
+        function unknownNote(p, check) {
+            const failed = Object.values(p.health ?? {}).some(checks => checks[check] === 'failed');
+            return failed ? 'scan failed' : notScannedReason(p);
+        }
+
+        const unknown = (href, label, note) => ({ href, label, note, figure: 'n/a', state: 'unknown' });
+        const known = (href, label, count, note) => ({ href, label, note, figure: String(count), state: count > 0 ? 'attention' : 'fine' });
+
+        function shippedNumber(p) {
+            const label = 'Shipped vulnerabilities';
+            if (p.vulnerabilities == null) {
+                return unknown('#vulnerabilities', label, unknownNote(p, 'vulns'));
+            }
+            const shipped = p.vulnerabilities.filter(v => !v.build_only).length;
+            const buildOnly = p.vulnerabilities.length - shipped;
+            let note = 'none only in build and test';
+            if (buildOnly > 0 && shipped > 0) {
+                note = `${buildOnly} more only in build and test`;
+            } else if (buildOnly > 0) {
+                note = `${buildOnly} only in build and test`;
+            }
+            return known('#vulnerabilities', label, shipped, note);
+        }
+
+        function imagesNumber(p) {
+            const label = 'In the images it runs';
+            if (p.containers == null) {
+                return unknown('#images', label, notScannedReason(p));
+            }
+            if (p.images.length === 0) {
+                return known('#images', label, 0, 'runs no container image');
+            }
+            const scanned = p.images.filter(i => i.status === 'vulnerable' || i.status === 'clean');
+            if (scanned.length === 0) {
+                return unknown('#images', label, `${counted(p.images.length, 'image', 'images')}, none scanned`);
+            }
+            const fixable = scanned.reduce((sum, i) => sum + i.fixable, 0);
+            const serious = scanned.reduce((sum, i) => sum + i.serious, 0);
+            const unscanned = p.images.length - scanned.length;
+            const note = unscanned > 0 ? `${unscanned} of ${p.images.length} images not scanned` : counted(p.images.length, 'image', 'images');
+            return known('#images', label, fixable, `${serious} high or critical; ${note}`);
+        }
+
+        function outdatedNumber(p) {
+            const label = 'Outdated dependencies';
+            if (p.outdated_dependencies == null) {
+                return unknown('#outdated', label, unknownNote(p, 'outdated'));
+            }
+            const scanners = [...new Set(p.outdated_dependencies.map(d => d.scanner).filter(Boolean))];
+            const note = p.outdated_dependencies.length > 0 ? scanners.join(', ') : 'all up to date';
+            return known('#outdated', label, p.outdated_dependencies.length, note);
+        }
+
+        function pendingNumber(p) {
+            const label = 'Assessments pending';
+            if (!p.manifest) {
+                return unknown('#compliance', label, 'no manifest');
+            }
+            if (!p.manifest.compliance) {
+                return unknown('#compliance', label, 'no compliance declared');
+            }
+            const pending = p.pending_frameworks.map(key => FRAMEWORK_LABELS[key] ?? key);
+            return known('#compliance', label, pending.length, pending.length > 0 ? pending.join(', ') : 'all assessed');
+        }
+
+        function failuresNumber(failures, scanners) {
+            const label = 'Scanner failures';
+            if (scanners === 0) {
+                return unknown('#failures', label, 'no scanner applies');
+            }
+            const checks = failures.reduce((sum, f) => sum + f.checks.length, 0);
+            return known('#failures', label, checks, checks > 0 ? failures.map(f => f.scanner).join(', ') : 'all checks passed');
+        }
+
+        function eyebrowOf(p) {
+            if (p.unclassified_fork) {
+                return 'Repository · unclassified fork';
+            }
+            if (!p.manifest) {
+                return 'Repository · no manifest';
+            }
+            const m = p.manifest;
+            return ['Repository', m.type, m.tier && tierText(m.tier), m.lifecycle].filter(Boolean).join(' · ');
+        }
+
+        function descriptionOf(p) {
+            if (!p.description) {
+                return 'No description.';
+            }
+            return /[.!?]$/.test(p.description.trim()) ? p.description.trim() : `${p.description.trim()}.`;
+        }
+
+        function frameworksOf(p) {
+            const compliance = p.manifest?.compliance;
+            if (!compliance) {
+                return [];
+            }
+            return Object.entries(FRAMEWORK_LABELS).map(([key, label]) => {
+                const pending = p.pending_frameworks.includes(key);
+                return { label, value: compliance[key] ?? '', status: pending ? 'Pending' : 'Assessed', state: pending ? 'pending' : 'assessed' };
+            });
         }
 
         function repositoryView(p) {
-            const compliance = p.manifest?.compliance;
+            const m = p.manifest;
             const failures = Object.entries(p.health ?? {})
                 .map(([scanner, checks]) => ({
                     scanner,
@@ -426,8 +553,9 @@
                     log_href: `/api/logs?repo=${encodeURIComponent(p.name)}&scanner=${encodeURIComponent(scanner)}`,
                 }))
                 .filter(f => f.checks.length > 0);
+            const scanners = Object.keys(p.health ?? {}).length;
             const packages = groupedByKey(p.vulnerabilities, v => `${v.artifact}@${v.version}@${v.build_only}`, v => ({ artifact: v.artifact, version: v.version, scanner: v.scanner ?? '', build_only: v.build_only }))
-                .sort((a, b) => a.build_only - b.build_only || b.advisories.length - a.advisories.length || a.artifact.localeCompare(b.artifact));
+                .sort((a, b) => b.advisories.length - a.advisories.length || a.artifact.localeCompare(b.artifact));
             const outdated = groupedByKey(p.outdated_dependencies, d => `${d.artifact}@${d.current}@${d.latest}`, d => ({ artifact: d.artifact, current: d.current, latest: d.latest, scanner: d.scanner ?? '' }))
                 .sort((a, b) => a.artifact.localeCompare(b.artifact));
             const vulnerable_images = p.images
@@ -444,22 +572,57 @@
                         counts: severities.map(g => `${g.vulnerabilities.length} ${g.severity}`).join(', '),
                     };
                 });
+            const stewards = m?.stewards ?? [];
             return {
                 ...p,
+                eyebrow: eyebrowOf(p),
+                description_text: descriptionOf(p),
+                kind: `${p.private ? 'Private' : 'Public'} ${p.fork ? 'fork' : 'repository'}`,
                 created: moment(p.created_at),
                 pushed: moment(p.pushed_at),
                 updated: moment(p.updated_at),
-                failed_checks: failures.reduce((sum, f) => sum + f.checks.length, 0),
-                stewards: (p.manifest?.stewards ?? []).map(name => ({ name, href: stewardHref(name) })),
-                environments: p.manifest?.environments ?? [],
-                frameworks: compliance
-                    ? Object.entries(FRAMEWORK_LABELS).map(([key, label]) => ({ label, value: compliance[key], pending: p.pending_frameworks.includes(key) }))
-                    : [],
-                packages,
+                stewards: stewards.map((name, i) => ({ name, href: stewardHref(name), separator: i < stewards.length - 1 ? ', ' : '' })),
+                exceptions: [
+                    p.manifest_central && { text: 'Central manifest', kind: 'fine' },
+                    !m && !p.unclassified_fork && { text: 'No manifest', kind: 'attention' },
+                    p.unclassified_fork && { text: 'Unclassified fork', kind: 'attention' },
+                    m?.lifecycle === 'end-of-life' && !p.archived && { text: 'End of life, not archived', kind: 'attention' },
+                    p.archived && { text: 'Archived', kind: 'neutral' },
+                    p.disabled && { text: 'Disabled', kind: 'attention' },
+                ].filter(Boolean),
+                numbers: [shippedNumber(p), imagesNumber(p), outdatedNumber(p), pendingNumber(p), failuresNumber(failures, scanners)],
+                facts: [
+                    ['Type', m?.type],
+                    ['Tier', m?.tier && tierText(m.tier)],
+                    ['Lifecycle', m?.lifecycle],
+                    ['Commissioner', m?.commissioner],
+                    ['Channel', m?.channel],
+                    ['Authentication', m?.authentication?.join(', ')],
+                    ['Sensitivity', m?.sensitivity?.join(', ')],
+                ].map(([key, value]) => ({ key, value: value || 'unspecified' })),
+                central_file: `elaine-${p.name}.yaml`,
+                environments: (m?.environments ?? []).map(env => ({
+                    name: env.name,
+                    type: env.type,
+                    facts: [
+                        ['Platform', env.platform ?? 'unspecified'],
+                        ['Ingress', env.ingress ?? 'unspecified'],
+                        ['Domains', env.domains?.join(', ') ?? 'none'],
+                        ['Certificates', env.certificates ?? 'unspecified'],
+                    ].map(([key, value]) => ({ key, value })),
+                })),
+                frameworks: frameworksOf(p),
+                files: [
+                    { title: 'Docker files', paths: p.docker_files },
+                    { title: 'Ansible configurations', paths: p.ansible_confs },
+                    { title: 'legopfa configurations', paths: p.legopfa_confs },
+                ].filter(g => g.paths.length > 0),
+                shipped_packages: packages.filter(row => !row.build_only),
+                build_only_packages: packages.filter(row => row.build_only),
                 outdated,
                 vulnerable_images,
                 failures,
-                scanners: Object.keys(p.health ?? {}).length,
+                scanners,
             };
         }
 
@@ -471,28 +634,45 @@
             try {
                 project = await http.get(`/api/projects/${encodeURIComponent(name)}`).fetchJson();
             } catch {
-                Templates.fromSelector('#not-found-template').withOverlay({ name }).renderToSelector('repository-summary');
-                DETAIL_SECTIONS.forEach(s => document.querySelector(s).hidden = true);
+                Templates.fromSelector('#not-found-template').withOverlay({ name }).renderToSelector('repository-title');
+                DETAILS.forEach(s => document.querySelector(s).hidden = true);
                 return;
             }
-            DETAIL_SECTIONS.forEach(s => document.querySelector(s).hidden = false);
+            DETAILS.forEach(s => document.querySelector(s).hidden = false);
             const view = repositoryView(project);
-            Templates.fromSelector('#summary-template').withOverlay(view).renderToSelector('repository-summary');
-            Templates.fromSelector('#manifest-template').withOverlay(view).renderToSelector('manifest-grid');
-            Templates.fromSelector('#compliance-template').withOverlay(view).renderToSelector('compliance-grid');
-            Templates.fromSelector('#vulnerabilities-template').withOverlay(view).renderToSelector('vulnerabilities-grid');
+            Templates.fromSelector('#title-template').withOverlay(view).renderToSelector('repository-title');
+            Templates.fromSelector('#numbers-template').withOverlay(view.numbers).renderToSelector('metrics-strip');
+            const shipped = Templates.fromSelector('#vulnerabilities-template').withOverlay(view).render();
+            if (view.shipped_packages.length > 0) {
+                shipped.append(Templates.fromSelector('#packages-template').withOverlay(view.shipped_packages).render());
+            }
+            document.querySelector('vulnerabilities-grid').replaceChildren(shipped);
+            showFirstRows('vulnerabilities-grid', FIRST_ROWS);
+            document.querySelector('#build-only').hidden = view.build_only_packages.length === 0;
+            Templates.fromSelector('#packages-template').withOverlay(view.build_only_packages).renderToSelector('build-only-grid');
+            showFirstRows('build-only-grid', FIRST_ROWS);
             Templates.fromSelector('#images-template').withOverlay(view).renderToSelector('images-grid');
+            showFirstRows('images-grid', FIRST_ROWS);
             Templates.fromSelector('#outdated-template').withOverlay(view).renderToSelector('outdated-grid');
+            showFirstRows('outdated-grid', FIRST_ROWS);
             Templates.fromSelector('#failures-template').withOverlay(view).renderToSelector('failures-grid');
+            Templates.fromSelector('#manifest-template').withOverlay(view).renderToSelector('manifest-grid');
+            document.querySelector('#environments').hidden = !view.manifest;
+            Templates.fromSelector('#environments-template').withOverlay(view).renderToSelector('environments-grid');
+            Templates.fromSelector('#compliance-template').withOverlay(view).renderToSelector('compliance-grid');
+            document.querySelector('#files').hidden = view.files.length === 0;
+            Templates.fromSelector('#files-template').withOverlay(view.files).renderToSelector('files-grid');
         }
 
-        // The hash names the repository, so the section links scroll without changing it.
-        document.querySelector('header > nav:nth-of-type(2)').addEventListener('click', e => {
-            const link = e.target.closest('a');
-            if (!link) return;
-            e.preventDefault();
-            document.querySelector(link.hash)?.scrollIntoView();
-        });
+        // The hash names the repository, so the section links and the numbers scroll without changing it.
+        for (const links of document.querySelectorAll('header > nav:nth-of-type(2), metrics-strip')) {
+            links.addEventListener('click', e => {
+                const link = e.target.closest('a');
+                if (!link) return;
+                e.preventDefault();
+                document.querySelector(link.hash)?.scrollIntoView();
+            });
+        }
 
         const logDialog = new Dialog();
         document.querySelector('failures-grid').addEventListener('click', async e => {
