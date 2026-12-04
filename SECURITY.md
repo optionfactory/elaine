@@ -27,9 +27,10 @@ names and scanner output are shown to every employee and sent in the alert mails
 - **In `data_dir`**: `stats.json`, for every repository of the organization, private ones included: name,
   description, GitHub URL, dates, flags, the whole manifest (stewards, domains, environments, compliance answers,
   sensitivity), paths of configuration files, container images, vulnerable and outdated dependencies; `images.json`,
-  the vulnerabilities of each image; `stats/logs/<repo>/<scanner>.log`, the raw output of the build tools on the
-  scanning machine. Elaine writes them readable only by its own user (files 0600, directories 0700); `data_dir` itself
-  is left to the deployment.
+  the vulnerabilities of each image; `last-push.json`, what the last push brought that the one before it did not have
+  (repository and image names, packages, versions, advisories) and when it arrived; `stats/logs/<repo>/<scanner>.log`,
+  the raw output of the build tools on the scanning machine. Elaine writes them readable only by its own user (files
+  0600, directories 0700); `data_dir` itself is left to the deployment.
 - **In `elaine.conf.json`**: the OAuth client secret, the push token, and, if the same file serves for scanning, the
   GitHub token and the logins of the container registries (`registries`). Elaine refuses to start when every user of the machine can read it.
 - **In the key file of the GitHub App**, when `sync` signs in as one (`github_app`): refused the same way when every
@@ -75,7 +76,8 @@ site. Sign-ins and refused logins are logged with the email; no token or secret 
 - **The push token is a single shared secret** without expiry; rotating it means changing both settings files.
 - **No history**: a push replaces everything, and the alerts compare only with the previous push, so the token holder
   can hide a vulnerability from the next alert by pushing once without it. The first push after a loss of data sends
-  no mail.
+  no mail. One exception: what the last push brought over the one before it stays in `last-push.json` until the next
+  push, for the attention page; the token holder decides it as much as the rest.
 - **A manifest can take its repository out of the mails**: one that declares the lifecycle `prototype` or
   `end-of-life` is left out of the alert mails, and elaine does not verify the declaration. The repository stays on
   the dashboard, with the lifecycle it declares.

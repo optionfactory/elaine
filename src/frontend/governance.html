@@ -27,6 +27,7 @@
     <header>
         <h1><img class="brand-icon" src="favicon.svg" alt="">Elaine</h1>
         <nav aria-label="Pages">
+            <a href="attention.html">Attention</a>
             <a href="index.html">Repositories</a>
             <a href="governance.html" aria-current="page">Governance</a>
             <a href="security.html">Security</a>
@@ -352,6 +353,10 @@
             .filter(p => p.months >= 2)
             .map(p => ({ ...p, mark: staleMark(p.months, p.lifecycle), tier_text: p.tier ? tierText(p.tier) : 'unspecified' }));
         Templates.fromSelector('#staleness-template').withOverlay(stale).renderToSelector('staleness-grid');
+
+        // the tables above an anchored section, such as the one a row of the attention page opens, fill in after the
+        // browser scrolled to it
+        document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
 
         setupNavSpy();
     </script>

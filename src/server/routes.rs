@@ -45,6 +45,12 @@ pub async fn api_aggregates_handler(State(state): State<Arc<AppState>>) -> impl 
     Json(cache.aggregates.clone()).into_response()
 }
 
+/// What needs a decision, for the attention page; computed with the aggregates.
+pub async fn api_attention_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let cache = state.cache.read().await;
+    Json(cache.attention.clone()).into_response()
+}
+
 #[derive(serde::Serialize)]
 struct StalenessRow {
     name: String,
@@ -262,6 +268,7 @@ pub fn create_router(app_state: Arc<AppState>, dev: bool) -> Router {
         .route("/api/config", get(api_config_handler))
         .route("/api/stats", get(api_stats_handler))
         .route("/api/aggregates", get(api_aggregates_handler))
+        .route("/api/attention", get(api_attention_handler))
         .route("/api/staleness", get(api_staleness_handler))
         .route("/api/schema", get(api_schema_handler))
         .route("/api/projects", get(api_projects_handler))
@@ -561,6 +568,7 @@ mod tests {
             )]),
             stats: Default::default(),
             aggregates: Default::default(),
+            attention: Default::default(),
         };
         let found = find_project(&cache, "x").unwrap();
         assert_eq!(found.pending_frameworks, ["gdpr"]);

@@ -354,6 +354,7 @@ mod tests {
                 images: Default::default(),
                 stats: DashboardStats::calculate(&[]),
                 aggregates: Aggregates::calculate(&[], &Default::default()),
+                attention: Default::default(),
             })),
             stats: Arc::new(StatsStore::new(data_dir.path()).unwrap()),
         });

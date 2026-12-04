@@ -1,3 +1,4 @@
+use crate::alert::LastPush;
 use crate::images::ImageScan;
 use crate::scanners::{CentralManifests, CheckStatus, Dependency, RepoStats, SCAN_FORMAT, ScannerKind};
 use anyhow::{Context, Result};
@@ -64,6 +65,21 @@ impl StatsStore {
 
     pub fn images_file_path(&self) -> PathBuf {
         self.base_dir.join("images.json")
+    }
+
+    pub fn last_push_file_path(&self) -> PathBuf {
+        self.base_dir.join("last-push.json")
+    }
+
+    /// `None` when no push was compared with an earlier one: none yet, a server reading a local scan, or the first push
+    /// after a loss of data.
+    pub fn load_last_push(&self) -> Result<Option<LastPush>> {
+        let path = self.last_push_file_path();
+        match fs::read_to_string(&path) {
+            Ok(data) => serde_json::from_str(&data).with_context(|| format!("Failed to parse {:?}", path)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e).with_context(|| format!("Failed to read {:?}", path)),
+        }
     }
 
     /// Empty when no scan wrote it yet.
@@ -236,8 +252,9 @@ impl StatsStore {
         })
     }
 
-    /// Replaces the aggregated stats and every scanner log with the content of `snapshot`.
-    pub fn replace_with_snapshot(&self, snapshot: &Snapshot) -> Result<()> {
+    /// Replaces the aggregated stats and every scanner log with the content of `snapshot`, and what the last push
+    /// brought with `last_push`, removed when there is none.
+    pub fn replace_with_snapshot(&self, snapshot: &Snapshot, last_push: Option<&LastPush>) -> Result<()> {
         let mut names = snapshot.logs.iter().flat_map(|(repo, scanners)| std::iter::once(repo).chain(scanners.keys()));
         if let Some(unsafe_name) = names.find(|name| !Self::is_safe_log_name(name)) {
             anyhow::bail!("Invalid repository or scanner name in logs: {:?}", unsafe_name);
@@ -262,8 +279,23 @@ impl StatsStore {
         if previous.exists() {
             fs::remove_dir_all(&previous)?;
         }
-        // before the aggregate, whose change is what makes `serve` reload both
+        // before the aggregate, whose change is what makes `serve` reload them all
         self.save_images(&snapshot.images)?;
+        let last_push_path = self.last_push_file_path();
+        match last_push {
+            Some(last_push) => {
+                let mut file = tempfile::Builder::new().tempfile_in(&self.base_dir)?;
+                serde_json::to_writer(&mut file, last_push)?;
+                file.persist(&last_push_path)
+                    .with_context(|| format!("Failed to update {:?}", last_push_path))?;
+            }
+            None => match fs::remove_file(&last_push_path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(e).with_context(|| format!("Failed to remove {:?}", last_push_path));
+                }
+                _ => {}
+            },
+        }
         self.write_aggregate(&snapshot.projects)?;
         Ok(())
     }
@@ -272,9 +304,10 @@ impl StatsStore {
         if self.stats_dir.exists() {
             std::fs::remove_dir_all(&self.stats_dir)?;
         }
-        let aggregate = self.aggregate_file_path();
-        if aggregate.exists() {
-            std::fs::remove_file(&aggregate)?;
+        for file in [self.aggregate_file_path(), self.last_push_file_path()] {
+            if file.exists() {
+                std::fs::remove_file(&file)?;
+            }
         }
         Ok(())
     }
@@ -437,13 +470,39 @@ mod tests {
             images: BTreeMap::from([("maildev/maildev:2.2.1".into(), crate::images::ImageScan::NoSbom)]),
         };
 
-        store.replace_with_snapshot(&snapshot).unwrap();
+        store.replace_with_snapshot(&snapshot, None).unwrap();
 
         let stored = store.load_snapshot().unwrap();
         assert_eq!(stored.projects.len(), 1);
         assert_eq!(stored.images, snapshot.images);
         assert_eq!(stored.logs.keys().collect::<Vec<_>>(), vec!["acme"]);
         assert_eq!(stored.logs["acme"]["go"], "go: not found");
+    }
+
+    #[test]
+    fn what_the_last_push_brought_survives_a_restart_until_the_next_push_replaces_it() {
+        let (dir, store) = fresh_store();
+        let empty = Snapshot {
+            projects: vec![],
+            logs: BTreeMap::new(),
+            images: BTreeMap::new(),
+        };
+        let brought = LastPush {
+            received_at: "2026-12-04T06:00:00Z".into(),
+            vulnerabilities: vec![crate::alert::LastPushVulnerability {
+                repository: "acme".into(),
+                artifact: "log4j".into(),
+                version: "2.14".into(),
+                advisory: "GHSA-1".into(),
+            }],
+            image_vulnerabilities: vec![],
+        };
+        store.replace_with_snapshot(&empty, Some(&brought)).unwrap();
+
+        let restarted = StatsStore::new(dir.path()).unwrap();
+        assert_eq!(restarted.load_last_push().unwrap(), Some(brought));
+        restarted.replace_with_snapshot(&empty, None).unwrap();
+        assert_eq!(restarted.load_last_push().unwrap(), None);
     }
 
     #[test]
@@ -455,7 +514,7 @@ mod tests {
             images: BTreeMap::new(),
         };
 
-        assert!(store.replace_with_snapshot(&snapshot).is_err());
+        assert!(store.replace_with_snapshot(&snapshot, None).is_err());
         assert!(!dir.path().join("stats").join("escape.log").exists());
         assert!(!store.aggregate_file_path().exists());
     }

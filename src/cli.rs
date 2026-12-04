@@ -33,7 +33,7 @@ pub enum Commands {
     Scan,
     #[command(about = "Send the scan results to the remote server configured in elaine.conf.json")]
     Push,
-    #[command(about = "Remove cached per-repository scan data and the aggregated stats file")]
+    #[command(about = "Remove cached per-repository scan data, the aggregated stats file and what the last push brought")]
     CleanStats,
 
     #[command(about = "Remove cached repository metadata and .tar.gz archives")]

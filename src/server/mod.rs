@@ -46,6 +46,8 @@ pub struct CacheData {
     pub stats: DashboardStats,
     /// Precalculated analytics; recomputed together with stats whenever the scan data changes.
     pub aggregates: aggregates::Aggregates,
+    /// What needs a decision, with what the last push brought; recomputed with the aggregates.
+    pub attention: aggregates::Attention,
 }
 
 pub struct AppState {

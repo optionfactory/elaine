@@ -96,8 +96,20 @@ pub async fn receive_snapshot_handler(State(state): State<Arc<AppState>>, reques
             .ok()
             .and_then(|data| serde_json::from_str::<Vec<RepoStats>>(&data).ok());
         let previous_images = stats.load_images().ok();
+        let empty = BTreeMap::new();
+        let last_push = alert::LastPush::between(
+            previous.as_deref().map(|projects| alert::Scan {
+                projects,
+                images: previous_images.as_ref().unwrap_or(&empty),
+            }),
+            &alert::Scan {
+                projects: &snapshot.projects,
+                images: &snapshot.images,
+            },
+            jiff::Timestamp::now().to_string(),
+        );
         stats
-            .replace_with_snapshot(&snapshot)
+            .replace_with_snapshot(&snapshot, last_push.as_ref())
             .map(|()| (previous, previous_images, snapshot.projects, snapshot.images))
     });
     match stored.await {
@@ -157,6 +169,7 @@ mod tests {
                 images: Default::default(),
                 stats: DashboardStats::calculate(&[]),
                 aggregates: Aggregates::calculate(&[], &Default::default()),
+                attention: Default::default(),
             })),
             stats: Arc::clone(&stats),
         });
@@ -168,8 +181,10 @@ mod tests {
             name: "acme-api".into(),
             ..Default::default()
         };
+        let mut scanned = RepoStats::new_from_github(&repo);
+        scanned.vulnerabilities = Some(vec![]);
         let snapshot = Snapshot {
-            projects: vec![RepoStats::new_from_github(&repo)],
+            projects: vec![scanned],
             logs: BTreeMap::from([("acme-api".into(), BTreeMap::from([("npm".into(), "npm ERR!".into())]))]),
             images: BTreeMap::new(),
         };
@@ -196,5 +211,23 @@ mod tests {
         let stored = stats.load_snapshot().unwrap();
         assert_eq!(stored.projects[0].name, "acme-api");
         assert_eq!(stored.logs["acme-api"]["npm"], "npm ERR!");
+        assert_eq!(stats.load_last_push().unwrap(), None);
+
+        let mut vulnerable = RepoStats::new_from_github(&repo);
+        vulnerable.vulnerabilities = Some(vec![crate::scanners::Vulnerability {
+            artifact: "log4j".into(),
+            vuln_id: "GHSA-1".into(),
+            ..Default::default()
+        }]);
+        let next = Snapshot {
+            projects: vec![vulnerable],
+            logs: BTreeMap::new(),
+            images: BTreeMap::new(),
+        };
+        send_snapshot(&right, &next).await.unwrap();
+        let brought = stats.load_last_push().unwrap().unwrap();
+        assert_eq!(brought.vulnerabilities[0].advisory, "GHSA-1");
+        send_snapshot(&right, &next).await.unwrap();
+        assert!(stats.load_last_push().unwrap().unwrap().vulnerabilities.is_empty());
     }
 }

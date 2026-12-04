@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, shrink-to-fit=no">
+    <title>Elaine - Attention</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <script type="importmap">
+            {
+                "imports": {
+                    "ftl": "/vendor/ftl.min.mjs",
+                    "httpc": "/vendor/httpc.min.mjs"
+                },
+                "integrity": {
+                    "/vendor/ftl.min.mjs": "sha384-3FsxO49AlvCvGHZwOtw/qThTSOiWoboe/Pxw/zWDmmzt4qaAeYaWwtItd6sE7wva",
+                    "/vendor/httpc.min.mjs": "sha384-n4SJMMuykr2GPJAfVzpof4Lmi1NI0sZu8+cUHrw5hI4JayCxQ4BkM3AGAkpa9bzN"
+                }
+            }
+        </script>
+    <link rel="modulepreload" href="/vendor/ftl.min.mjs" integrity="sha384-3FsxO49AlvCvGHZwOtw/qThTSOiWoboe/Pxw/zWDmmzt4qaAeYaWwtItd6sE7wva">
+    <link rel="modulepreload" href="/vendor/httpc.min.mjs" integrity="sha384-n4SJMMuykr2GPJAfVzpof4Lmi1NI0sZu8+cUHrw5hI4JayCxQ4BkM3AGAkpa9bzN">
+    <link rel="stylesheet" href="elaine.css">
+</head>
+
+<body>
+    <header>
+        <h1><img class="brand-icon" src="favicon.svg" alt="">Elaine</h1>
+        <nav aria-label="Pages">
+            <a href="attention.html" aria-current="page">Attention</a>
+            <a href="index.html">Repositories</a>
+            <a href="governance.html">Governance</a>
+            <a href="security.html">Security</a>
+            <a href="inventory.html">Inventory</a>
+        </nav>
+    </header>
+
+    <main>
+    <page-title>
+        <p class="eyebrow">Attention</p>
+        <h2 id="headline"></h2>
+        <p>
+            What changed since the last push, and what elaine cannot decide for you. Each row opens the page where it is
+            decided.
+        </p>
+    </page-title>
+
+    <attention-columns>
+        <attention-list>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+        </attention-list>
+        <since-last-push>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+        </since-last-push>
+    </attention-columns>
+    </main>
+
+    <template id="headline-template">{{ self }}</template>
+
+    <template id="rows-template">
+        <p class="nothing" data-tpl-if="self.length == 0">Nothing needs a decision: no scanner failed, no repository waits to be archived or classified, every central manifest is in place and every assessment is done.</p>
+        <a data-tpl-each="self" data-tpl-var="r" data-tpl-href="r.href" data-tpl-class="r.state">
+            <strong>{{ r.count }}</strong>
+            <span class="what">
+                <span class="title">{{ r.title }}</span>
+                <span class="line">{{ r.line }}</span>
+            </span>
+            <exception-pill data-tpl-class="r.state">{{ r.pill }}</exception-pill>
+            <span class="arrow" aria-hidden="true">→</span>
+        </a>
+    </template>
+
+    <template id="since-template">
+        <p class="eyebrow">Since the last push</p>
+        <p class="note" data-tpl-if="!since">Nothing to compare with yet: the next push will list what it brings.</p>
+        <p class="note" data-tpl-if="since">Received <time data-tpl-datetime="since.received_at" data-tpl-title="received.exact">{{ received.relative }}</time>{{ summary }}</p>
+        <ul data-tpl-if="shown.length > 0">
+            <li data-tpl-each="shown" data-tpl-var="v">
+                <a class="advisory" data-tpl-href="`https://osv.dev/vulnerability/{v.advisory}`" target="_blank" rel="noopener noreferrer">{{ v.advisory }}</a>
+                <span class="package">{{ v.what }}</span>
+                <span class="where">
+                    <span data-tpl-if="v.image">image {{ v.image }}, run by </span>
+                    <span data-tpl-each="v.repositories" data-tpl-var="r"><a data-tpl-href="r.href">{{ r.name }}</a>{{ r.separator }}</span>
+                </span>
+            </li>
+        </ul>
+        <a class="all" data-tpl-if="all" data-tpl-href="all.href">{{ all.text }}</a>
+    </template>
+
+    <script type="module">
+        import { Templates } from "ftl";
+        import { authenticate, repositoryHref, relativeTime, exactTime } from "/elaine.js";
+
+        const { http } = await authenticate();
+
+        const FRAMEWORK_LABELS = {
+            dora: 'DORA',
+            cra: 'CRA',
+            nis2: 'NIS2',
+            ai_act: 'AI Act',
+            gdpr: 'GDPR',
+            data_residency: 'Data residency',
+            ads: 'ADS',
+        };
+        const HEADLINES = ['Nothing needs attention', 'One thing to look at', 'Two things to look at', 'Three things to look at', 'Four things to look at', 'Five things to look at', 'Six things to look at'];
+        const SHOWN = 6;
+        const counted = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+
+        function centralManifestsLine(r) {
+            const own = r.count - (r.orphans ? 1 : 0);
+            const parts = [];
+            if (own > 0) {
+                parts.push(own === 1 ? '1 repository also has its own manifest, which wins' : `${own} repositories also have their own manifest, which wins`);
+            }
+            if (r.orphans) {
+                parts.push('a file of the manifests repository names no repository');
+            }
+            const line = parts.join('; ');
+            return `${line.charAt(0).toUpperCase()}${line.slice(1)}.`;
+        }
+
+        /// What each row says and where it leads, by the kind the server gives it; orange but for the standing task of
+        /// the assessments.
+        const ROWS = {
+            'new-vulnerabilities': r => ({
+                title: 'New vulnerabilities in what ships',
+                line: `In ${counted(r.repositories, 'repository', 'repositories')}, ${r.critical} of them tier 1 or 2: update what brings them.`,
+                pill: 'New',
+                href: 'security.html#vulns',
+            }),
+            'scanner-failures': r => ({
+                title: 'Scanner failures',
+                line: 'Their numbers stay unknown until the check passes: the logs say why.',
+                pill: 'Failing',
+                href: 'security.html#failures',
+            }),
+            'end-of-life-not-archived': r => ({
+                title: 'End-of-life repositories not archived',
+                line: 'Archive them on GitHub: that is what takes them out of the scans.',
+                pill: 'To archive',
+                href: 'governance.html#end-of-life',
+            }),
+            'unclassified-forks': r => ({
+                title: 'Unclassified forks',
+                line: 'Not scanned. Give each a central manifest if the organization ships it, or archive it.',
+                pill: 'To classify',
+                href: 'index.html?manifest=unclassified-fork',
+            }),
+            'central-manifests': r => ({
+                title: 'Central manifests out of place',
+                line: centralManifestsLine(r),
+                pill: 'To fix',
+                href: r.repositories.length === 1 ? repositoryHref(r.repositories[0]) : 'security.html#failures',
+            }),
+            'pending-assessments': r => ({
+                title: 'Compliance assessments still pending',
+                line: `${FRAMEWORK_LABELS[r.framework] ?? r.framework} leads with ${counted(r.pending, 'repository', 'repositories')} waiting for an answer.`,
+                pill: 'Pending',
+                href: 'governance.html#coverage',
+                state: 'fine',
+            }),
+        };
+
+        function sinceView(since) {
+            if (!since) {
+                return { since: null, shown: [], all: null };
+            }
+            const linked = names => names.map((name, i) => ({ name, href: repositoryHref(name), separator: i < names.length - 1 ? ', ' : '' }));
+            const shown = since.vulnerabilities.slice(0, SHOWN).map(v => ({
+                advisory: v.advisory,
+                image: v.image,
+                what: v.image ? `${v.package} ${v.version}, fixed in ${v.fixed_in}` : `${v.package} ${v.version}`,
+                repositories: linked(v.repositories),
+            }));
+            const repositories = new Set(since.vulnerabilities.flatMap(v => v.repositories));
+            const hidden = since.vulnerabilities.length - shown.length;
+            let all = null;
+            if (repositories.size === 1) {
+                const [name] = repositories;
+                all = { href: repositoryHref(name), text: `All of them on the page of ${name}` };
+            } else if (hidden > 0) {
+                all = { href: 'security.html#vulns', text: `${hidden} more not shown here; every known vulnerability is on the security page` };
+            } else if (since.count > 0) {
+                all = { href: 'security.html#vulns', text: 'Every known vulnerability on the security page' };
+            }
+            const summary = since.count > 0
+                ? `, it brought ${counted(since.count, 'new vulnerability', 'new vulnerabilities')}.`
+                : ', it brought no new vulnerability.';
+            return {
+                since,
+                received: { relative: relativeTime(since.received_at), exact: exactTime(since.received_at) },
+                summary,
+                shown,
+                all,
+            };
+        }
+
+        const attention = await http.get('/api/attention').fetchJson();
+        const rows = attention.rows.map(r => ({ count: r.count, state: 'attention', ...ROWS[r.kind](r) }));
+        Templates.fromSelector('#headline-template').withOverlay(HEADLINES[rows.length]).renderToSelector('#headline');
+        Templates.fromSelector('#rows-template').withOverlay(rows).renderToSelector('attention-list');
+        Templates.fromSelector('#since-template').withOverlay(sinceView(attention.since_last_push)).renderToSelector('since-last-push');
+    </script>
+</body>
+
+</html>

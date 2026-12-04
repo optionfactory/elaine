@@ -2,7 +2,7 @@ use crate::config::Config;
 use crate::github::{GithubClient, GithubRepository};
 use crate::repo_cache::RepositoryStore;
 use crate::scanners::CentralManifests;
-use crate::server::aggregates::Aggregates;
+use crate::server::aggregates::{Aggregates, Attention};
 use crate::server::{AppState, CacheData, DashboardStats};
 use crate::stats::StatsStore;
 use anyhow::{Context, Result};
@@ -58,12 +58,14 @@ impl Elaine {
         let initial_images = self.stats.load_images().unwrap_or_default();
         let initial_stats = DashboardStats::calculate(&initial_projects);
         let initial_aggregates = Aggregates::calculate(&initial_projects, &initial_images);
+        let initial_attention = Attention::calculate(&initial_projects, &initial_aggregates, self.stats.load_last_push().ok().flatten().as_ref());
 
         let projects_cache = Arc::new(RwLock::new(CacheData {
             projects: initial_projects,
             images: initial_images,
             stats: initial_stats,
             aggregates: initial_aggregates,
+            attention: initial_attention,
         }));
 
         let bg_projects_cache = Arc::clone(&projects_cache);
@@ -77,7 +79,8 @@ impl Elaine {
                     .and_then(|m| m.modified())
                     .unwrap_or(std::time::SystemTime::UNIX_EPOCH)
             }
-            // a push writes the images before the aggregate, a local scan after it: either change reloads both
+            // a push writes the images and what it brought before the aggregate, a local scan after it: either change
+            // reloads them all
             let mut last_mtimes = (modified(&stats_file).await, modified(&images_file).await);
 
             let mut interval = tokio::time::interval(std::time::Duration::from_secs(2));
@@ -92,13 +95,15 @@ impl Elaine {
                     let images = bg_stats.load_images().unwrap_or_default();
                     let new_stats = DashboardStats::calculate(&parsed);
                     let new_aggregates = Aggregates::calculate(&parsed, &images);
+                    let new_attention = Attention::calculate(&parsed, &new_aggregates, bg_stats.load_last_push().ok().flatten().as_ref());
                     let mut w = bg_projects_cache.write().await;
                     w.projects = parsed;
                     w.images = images;
                     w.stats = new_stats;
                     w.aggregates = new_aggregates;
+                    w.attention = new_attention;
                     last_mtimes = mtimes;
-                    eprintln!("[Background] Detected a change of the scan data. Recalculated stats and aggregates, reloaded memory.");
+                    eprintln!("[Background] Detected a change of the scan data. Recalculated stats, aggregates and attention, reloaded memory.");
                 }
             }
         });

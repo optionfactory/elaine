@@ -1,7 +1,9 @@
+mod attention;
 mod governance;
 mod inventory;
 mod security;
 
+pub use attention::Attention;
 pub(crate) use governance::FRAMEWORKS;
 pub use governance::Governance;
 pub use inventory::Inventory;

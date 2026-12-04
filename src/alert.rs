@@ -6,6 +6,7 @@ use crate::server::aggregates::{Exposure, tier_weight};
 use lettre::message::{Mailbox, MultiPart};
 use lettre::transport::smtp::extension::ClientId;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write;
 use std::net::IpAddr;
@@ -127,6 +128,66 @@ pub fn new_image_vulnerabilities<'a>(previous: Option<&BTreeMap<String, ImageSca
         }
     }
     found
+}
+
+/// What a push brought that the push before it did not have, as the mail counts it: kept with the data for the
+/// attention page, and replaced at the next push, whether or not mail is configured.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LastPush {
+    /// When the server received the push.
+    pub received_at: String,
+    pub vulnerabilities: Vec<LastPushVulnerability>,
+    pub image_vulnerabilities: Vec<LastPushImageVulnerability>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LastPushVulnerability {
+    pub repository: String,
+    pub artifact: String,
+    pub version: String,
+    pub advisory: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LastPushImageVulnerability {
+    pub image: String,
+    pub package: String,
+    pub version: String,
+    pub fixed_in: String,
+    pub advisory: String,
+    pub repositories: Vec<String>,
+}
+
+impl LastPush {
+    /// `None` without a previous push: with nothing to compare with, nothing is new, and nothing says so either.
+    pub fn between(previous: Option<Scan<'_>>, current: &Scan<'_>, received_at: String) -> Option<Self> {
+        let previous = previous?;
+        let vulnerabilities = new_vulnerabilities(Some(previous.projects), current.projects)
+            .into_iter()
+            .map(|(repo, vuln)| LastPushVulnerability {
+                repository: repo.name.clone(),
+                artifact: vuln.artifact.clone(),
+                version: vuln.version.clone(),
+                advisory: vuln.vuln_id.clone(),
+            })
+            .collect();
+        let image_vulnerabilities = new_image_vulnerabilities(Some(previous.images), current)
+            .into_iter()
+            .map(|hit| LastPushImageVulnerability {
+                image: hit.image.to_string(),
+                package: hit.vuln.package.clone(),
+                version: hit.vuln.version.clone(),
+                fixed_in: hit.vuln.fixed_in.clone(),
+                advisory: hit.vuln.vuln_id.clone(),
+                repositories: hit.repos.iter().map(|name| name.to_string()).collect(),
+            })
+            .collect();
+        Some(Self {
+            received_at,
+            vulnerabilities,
+            image_vulnerabilities,
+        })
+    }
 }
 
 /// The entries one mail lists: a push holds whatever its sender wrote, and a mail of thousands helps nobody; the rest

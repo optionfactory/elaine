@@ -240,16 +240,26 @@ body>header {
         flex-wrap: wrap;
         gap: 0 1.5rem;
 
+        /* five pages in one row across a phone, scrolling rather than wrapping where even that is too narrow */
         @media (max-width: 600px) {
-            column-gap: 1.25rem;
+            flex-wrap: nowrap;
+            justify-content: space-between;
+            column-gap: 0.5rem;
+            overflow-x: auto;
+            scrollbar-width: none;
         }
 
         a {
+            flex: none;
             padding: 0.625rem 0;
             border-bottom: 2px solid transparent;
             font-size: 0.875rem;
             color: var(--text-secondary);
             text-decoration: none;
+
+            @media (max-width: 600px) {
+                font-size: 0.8125rem;
+            }
 
             &:hover {
                 color: var(--text);
@@ -817,20 +827,21 @@ button.show-all {
     }
 }
 
+/* the small capitals over a title, on the pages and on the panel of the attention page */
+:is(page-title, since-last-push) .eyebrow {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--eyebrow);
+}
+
 /* Dashboard: the repositories, their numbers, the search and the filters */
 page-title {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
     margin: 1rem 0 1.75rem;
-
-    .eyebrow {
-        font-size: 0.75rem;
-        font-weight: 600;
-        letter-spacing: 2px;
-        text-transform: uppercase;
-        color: var(--eyebrow);
-    }
 
     h2 {
         min-height: 1.15em;
@@ -1755,6 +1766,15 @@ section-title {
         max-width: 760px;
         font-size: 0.875rem;
         color: var(--text-secondary);
+
+        a {
+            color: var(--primary);
+            text-decoration: none;
+
+            &:hover {
+                text-decoration: underline;
+            }
+        }
     }
 }
 
@@ -2157,6 +2177,175 @@ files-group {
         border-top: 1px solid var(--border);
         font-size: 0.8125rem;
         overflow-wrap: anywhere;
+    }
+}
+
+/* the attention page: what needs a decision on the left, what the last push brought on the right, under it on a phone */
+attention-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+    align-items: start;
+    gap: 2rem 3rem;
+
+    @media (max-width: 1023px) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+attention-list {
+    display: block;
+    border-bottom: 1px solid var(--border);
+
+    a {
+        display: grid;
+        grid-template-columns: 4.5rem minmax(0, 1fr) auto auto;
+        grid-template-areas: "figure what pill arrow";
+        align-items: center;
+        gap: 0.25rem 1.25rem;
+        padding: 1.125rem 0.25rem 1.125rem 0;
+        border-top: 1px solid var(--border);
+        color: var(--text);
+        text-decoration: none;
+
+        &:hover {
+            background: var(--surface-hover);
+
+            .title {
+                text-decoration: underline;
+            }
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--primary);
+            outline-offset: 2px;
+        }
+
+        @media (max-width: 640px) {
+            grid-template-columns: 3rem minmax(0, 1fr) auto;
+            grid-template-areas:
+                "figure what arrow"
+                "figure pill arrow";
+            align-items: start;
+            column-gap: 0.875rem;
+
+            exception-pill {
+                justify-self: start;
+            }
+        }
+    }
+
+    strong {
+        grid-area: figure;
+        font-family: var(--font-title);
+        font-size: 2.125rem;
+        font-weight: 500;
+        line-height: 1.1;
+        color: var(--orange-text);
+
+        @media (max-width: 640px) {
+            font-size: 1.75rem;
+        }
+    }
+
+    a.fine strong {
+        color: var(--primary);
+    }
+
+    .what {
+        grid-area: what;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        min-width: 0;
+    }
+
+    .title {
+        font-size: 1.0625rem;
+        font-weight: 500;
+    }
+
+    .line {
+        font-size: 0.875rem;
+        color: var(--text-secondary);
+    }
+
+    exception-pill {
+        grid-area: pill;
+    }
+
+    .arrow {
+        grid-area: arrow;
+        color: var(--text-muted);
+        font-size: 1.125rem;
+    }
+
+    p.nothing {
+        padding: 1.125rem 0;
+        border-top: 1px solid var(--border);
+    }
+}
+
+since-last-push {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 1.75rem;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+
+    @media (max-width: 640px) {
+        padding: 1.25rem;
+    }
+
+    .note {
+        font-size: 0.875rem;
+        color: var(--text-secondary);
+    }
+
+    ul {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        list-style: none;
+    }
+
+    li {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        padding-top: 0.875rem;
+        border-top: 1px solid var(--border);
+        font-family: var(--font-mono);
+        font-size: 0.8125rem;
+        overflow-wrap: anywhere;
+    }
+
+    .package {
+        color: var(--text);
+    }
+
+    .where {
+        color: var(--text-muted);
+    }
+
+    a {
+        color: var(--primary);
+        text-decoration: none;
+
+        &:hover {
+            text-decoration: underline;
+        }
+    }
+
+    .where a {
+        color: var(--text-secondary);
+    }
+
+    a.all {
+        padding-top: 0.875rem;
+        border-top: 1px solid var(--border);
+        font-size: 0.875rem;
     }
 }
 
