@@ -1285,7 +1285,7 @@ filter-groups {
     }
 }
 
-/* four full rows: each span leaves room for the widest choice of the group times its choices; narrower, one group per row */
+/* four full rows aligned two by two, the last of four equal groups; narrower, one group per row */
 filter-group {
     display: flex;
     flex-direction: column;
@@ -1293,28 +1293,12 @@ filter-group {
     min-width: 0;
     grid-column: span 3;
 
-    &:is([data-param="status"], [data-param="tier"]) {
+    &:is([data-param="status"], [data-param="tier"], [data-param="manifest"]) {
         grid-column: span 4;
     }
 
-    &:is([data-param="lifecycle"], [data-param="ingress"]) {
+    &:is([data-param="lifecycle"], [data-param="ingress"], [data-param="type"]) {
         grid-column: span 8;
-    }
-
-    &[data-param="manifest"] {
-        grid-column: span 5;
-    }
-
-    &[data-param="type"] {
-        grid-column: span 7;
-    }
-
-    &[data-param="vulnerabilities"] {
-        grid-column: span 2;
-    }
-
-    &[data-param="compliance"] {
-        grid-column: span 4;
     }
 
     @media (max-width: 1239px) {
@@ -1557,17 +1541,14 @@ table:is(.repositories, .listing) {
         background: var(--divider);
         border-radius: var(--radius-pill);
 
+        /* a fixed scale in four steps, the same on every page: see barStep */
         span {
             display: block;
-            width: calc(var(--shipped) / var(--most, 1) * 100%);
+            width: calc(var(--step, 0) * 25%);
             height: 100%;
             background: var(--orange);
             border-radius: inherit;
         }
-    }
-
-    tr[data-shipped]:not([data-shipped="0"]) vulnerability-bar span {
-        min-width: 6px;
     }
 
     .cell-label {
@@ -1603,10 +1584,65 @@ table.repositories {
         column-gap: 0.625rem;
         justify-content: start;
 
-        small {
+        small,
+        .unscanned {
             grid-column: 1 / -1;
             color: var(--text-muted);
             font-size: 0.75rem;
+        }
+
+        .unscanned {
+            font-size: 0.8125rem;
+        }
+    }
+
+    name-line {
+        display: flex;
+        align-items: center;
+        min-width: 0;
+
+        a.name {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        a.github {
+            flex: none;
+        }
+    }
+
+    .repository p {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .classification .muted,
+    .outdated .unknown {
+        color: var(--text-muted);
+    }
+
+    .stewards steward-links {
+        flex-wrap: nowrap;
+        gap: 0.375rem;
+        min-width: 0;
+
+        .names {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+
+            a {
+                white-space: nowrap;
+            }
+        }
+
+        .more {
+            flex: none;
+            color: var(--text-muted);
+            cursor: help;
         }
     }
 
@@ -1859,10 +1895,6 @@ table.listing {
 
 /* the ranking of the security page: the shipped vulnerabilities as a number and a thin bar */
 table.ranking {
-    vulnerability-bar span {
-        width: calc(var(--step) * 25%);
-    }
-
     figure-bar {
         display: grid;
         grid-template-columns: minmax(2.5rem, auto) minmax(6rem, 1fr);

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, shrink-to-fit=no">
-    <title>Elaine - Dashboard</title>
+    <title>Elaine - Repositories</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <script type="importmap">
             {
@@ -26,7 +26,7 @@
     <header>
         <h1><img class="brand-icon" src="favicon.svg" alt="">Elaine</h1>
         <nav aria-label="Pages">
-            <a href="index.html" aria-current="page">Dashboard</a>
+            <a href="index.html" aria-current="page">Repositories</a>
             <a href="governance.html">Governance</a>
             <a href="security.html">Security</a>
             <a href="inventory.html">Inventory</a>
@@ -142,7 +142,7 @@
                         <button type="button" data-value="any" data-default aria-pressed="false"><svg aria-hidden="true"><use href="icons.svg#icon-any"></use></svg><span>Any</span><svg class="check" aria-hidden="true"><use href="icons.svg#icon-check"></use></svg></button>
                         <button type="button" data-value="manifest" title="Elaine manifest present" aria-pressed="false"><svg aria-hidden="true"><use href="icons.svg#icon-manifest"></use></svg><span>Present</span><svg class="check" aria-hidden="true"><use href="icons.svg#icon-check"></use></svg></button>
                         <button type="button" data-value="nomanifest" title="Elaine manifest missing" aria-pressed="false"><svg aria-hidden="true"><use href="icons.svg#icon-nomanifest"></use></svg><span>Missing</span><svg class="check" aria-hidden="true"><use href="icons.svg#icon-check"></use></svg></button>
-                        <button type="button" data-value="unclassified-fork" title="Live fork without a manifest: its dependencies are not scanned" aria-pressed="false"><svg aria-hidden="true"><use href="icons.svg#icon-forked"></use></svg><span>Unclassified fork</span><svg class="check" aria-hidden="true"><use href="icons.svg#icon-check"></use></svg></button>
+                        <button type="button" data-value="unclassified-fork" data-label="Unclassified fork" title="Live fork without a manifest: its dependencies are not scanned" aria-pressed="false"><svg aria-hidden="true"><use href="icons.svg#icon-forked"></use></svg><span>Unclassified</span><svg class="check" aria-hidden="true"><use href="icons.svg#icon-check"></use></svg></button>
                     </filter-segments>
                 </filter-options>
             </filter-group>
@@ -216,7 +216,7 @@
                     <filter-segments>
                         <button type="button" data-value="any" data-default aria-pressed="false"><svg aria-hidden="true"><use href="icons.svg#icon-any"></use></svg><span>Any</span><svg class="check" aria-hidden="true"><use href="icons.svg#icon-check"></use></svg></button>
                         <button type="button" data-value="compliant" aria-pressed="false"><svg aria-hidden="true"><use href="icons.svg#icon-compliant"></use></svg><span>Compliant</span><svg class="check" aria-hidden="true"><use href="icons.svg#icon-check"></use></svg></button>
-                        <button type="button" data-value="non-compliant" aria-pressed="false"><svg aria-hidden="true"><use href="icons.svg#icon-non-compliant"></use></svg><span>Non-compliant</span><svg class="check" aria-hidden="true"><use href="icons.svg#icon-check"></use></svg></button>
+                        <button type="button" data-value="non-compliant" title="At least one compliance assessment still pending" aria-pressed="false"><svg aria-hidden="true"><use href="icons.svg#icon-non-compliant"></use></svg><span>Pending</span><svg class="check" aria-hidden="true"><use href="icons.svg#icon-check"></use></svg></button>
                     </filter-segments>
                 </filter-options>
             </filter-group>
@@ -285,28 +285,30 @@
     </template>
 
     <template id="rows-template">
-        <tr data-tpl-each="self" data-tpl-var="row" data-tpl-data-shipped="row.vulns.shipped">
+        <tr data-tpl-each="self" data-tpl-var="row">
             <td class="repository">
-                <a class="name" data-tpl-href="row.href">{{ row.name }}</a><a class="github" data-tpl-href="row.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a>
-                <p data-tpl-if="row.description">{{ row.description }}</p>
+                <name-line><a class="name" data-tpl-href="row.href" data-tpl-title="row.name">{{ row.name }}</a><a class="github" data-tpl-href="row.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></name-line>
+                <p data-tpl-if="row.description" data-tpl-title="row.description">{{ row.description }}</p>
             </td>
             <td class="classification">
-                <span>{{ row.classification }}</span>
+                <span data-tpl-if="row.classification" data-tpl-class="row.classification_kind">{{ row.classification }}</span>
                 <exception-pills data-tpl-if="row.exceptions.length > 0">
                     <exception-pill data-tpl-each="row.exceptions" data-tpl-var="e" data-tpl-class="e.kind">{{ e.text }}</exception-pill>
                 </exception-pills>
             </td>
             <td class="stewards">
-                <span data-tpl-if="row.stewards.length == 0">nobody</span>
+                <span data-tpl-if="row.manifest && row.stewards.length == 0">nobody</span>
                 <steward-links data-tpl-if="row.stewards.length > 0">
-                    <a data-tpl-each="row.stewards" data-tpl-var="s" data-tpl-href="s.href">{{ s.name }}</a>
+                    <span class="names"><span data-tpl-each="row.stewards" data-tpl-var="s"><a data-tpl-href="s.href">{{ s.name }}</a>{{ s.separator }}</span></span>
+                    <span class="more" data-tpl-if="row.more_stewards" data-tpl-title="row.more_stewards_title">{{ row.more_stewards }}</span>
                 </steward-links>
             </td>
             <td class="vulnerabilities">
-                <span class="figure" data-tpl-class-append="row.vulns.kind">{{ row.vulns.text }}</span>
-                <vulnerability-bar aria-hidden="true"><span data-tpl-style="row.vulns.bar"></span></vulnerability-bar>
-                <small data-tpl-if="row.vulns.note">{{ row.vulns.note }}</small>
-                <span class="cell-label">shipped vulnerabilities</span>
+                <span class="figure" data-tpl-if="row.vulns.scanned" data-tpl-class-append="row.vulns.kind">{{ row.vulns.text }}</span>
+                <vulnerability-bar aria-hidden="true" data-tpl-if="row.vulns.scanned"><span data-tpl-style="row.vulns.bar"></span></vulnerability-bar>
+                <small data-tpl-if="row.vulns.scanned && row.vulns.note">{{ row.vulns.note }}</small>
+                <span class="cell-label" data-tpl-if="row.vulns.scanned">shipped vulnerabilities</span>
+                <span class="unscanned" data-tpl-if="!row.vulns.scanned">{{ row.vulns.note }}</span>
             </td>
             <td class="outdated">
                 <span class="figure" data-tpl-class-append="row.outdated.kind">{{ row.outdated.text }}</span>
@@ -340,6 +342,10 @@
             return found.length > 0 ? 'found' : 'none';
         }
 
+        /// The bar of a number of vulnerabilities, on a fixed scale so that it means the same on every row and never
+        /// changes as more rows load: a quarter from 1, half from 10, three quarters from 50, full from 200.
+        const barStep = count => [1, 10, 50, 200].filter(threshold => count >= threshold).length;
+
         function notScannedReason(p) {
             if (p.unclassified_fork) {
                 return 'not scanned until it has a manifest';
@@ -358,7 +364,7 @@
             const state = scanState(p.vulnerabilities, 'vulns', p.health);
             if (state === 'failed' || state === 'unscanned') {
                 const note = state === 'failed' ? 'scan failed' : notScannedReason(p);
-                return { shipped: 0, text: 'n/a', kind: 'unknown', note, bar: '--shipped: 0' };
+                return { scanned: false, text: '', kind: 'unknown', note, bar: '' };
             }
             const shipped = p.vulnerabilities.filter(v => !v.build_only).length;
             const buildOnly = p.vulnerabilities.length - shipped;
@@ -368,32 +374,50 @@
             } else if (buildOnly > 0) {
                 note = `${buildOnly} only in build and test`;
             }
-            return { shipped, text: String(shipped), kind: shipped > 0 ? 'found' : 'none', note, bar: `--shipped: ${shipped}` };
+            return { scanned: true, text: String(shipped), kind: shipped > 0 ? 'found' : 'none', note, bar: `--step: ${barStep(shipped)}` };
+        }
+
+        /// The classification as plain text: what the manifest declares, a muted "no manifest" without one; an unclassified
+        /// fork says so with its pill alone.
+        function classificationOf(p) {
+            const m = p.manifest;
+            if (m) {
+                return { text: [m.type, m.tier?.replace('tier', 'tier '), m.lifecycle].filter(Boolean).join(' · ') || 'nothing declared', kind: '' };
+            }
+            if (p.unclassified_fork) {
+                return { text: '', kind: '' };
+            }
+            return { text: 'no manifest', kind: 'muted' };
         }
 
         /// The repository as a row shows it: the classification as plain text, a pill only for what needs a look.
         function rowOf(p) {
             const m = p.manifest;
-            const declared = [m?.type, m?.tier?.replace('tier', 'tier '), m?.lifecycle].filter(Boolean).join(' · ');
+            const classification = classificationOf(p);
             const exceptions = [
-                !m && !p.unclassified_fork && { text: 'No manifest', kind: 'attention' },
                 p.unclassified_fork && { text: 'Unclassified fork', kind: 'attention' },
                 p.manifest_central && { text: 'Central manifest', kind: 'fine' },
                 m?.lifecycle === 'end-of-life' && !p.archived && { text: 'End of life, not archived', kind: 'attention' },
-                p.archived && { text: 'Archived', kind: 'neutral' },
+                p.archived && { text: 'Archived', kind: 'attention' },
                 p.disabled && { text: 'Disabled', kind: 'attention' },
             ].filter(Boolean);
             const outdated = p.outdated_dependencies;
+            const stewards = m?.stewards ?? [];
+            const more = stewards.slice(2);
             return {
                 name: p.name,
                 href: repositoryHref(p.name),
                 html_url: p.html_url,
                 description: p.description,
-                classification: m ? declared || 'nothing declared' : 'not classified',
+                manifest: Boolean(m),
+                classification: classification.text,
+                classification_kind: classification.kind,
                 exceptions,
-                stewards: (m?.stewards ?? []).map(s => ({ name: s, href: stewardHref(s) })),
+                stewards: stewards.slice(0, 2).map((s, i, shown) => ({ name: s, href: stewardHref(s), separator: i < shown.length - 1 ? ', ' : '' })),
+                more_stewards: more.length > 0 ? `+${more.length}` : '',
+                more_stewards_title: more.join(', '),
                 vulns: shippedVulnerabilities(p),
-                outdated: outdated == null ? { text: 'n/a', kind: 'unknown' } : { text: String(outdated.length), kind: '' },
+                outdated: outdated == null ? { text: '–', kind: 'unknown' } : { text: String(outdated.length), kind: '' },
                 pushed: { iso: p.pushed_at, relative: relativeTime(p.pushed_at), exact: exactTime(p.pushed_at) },
             };
         }
@@ -403,13 +427,6 @@
                 yield rowOf(p);
             }
         }
-
-        /// The bars are scaled to the largest number of the rows loaded so far, which grows as more rows load.
-        const table = document.querySelector('#repositories');
-        new MutationObserver(() => {
-            const most = Math.max(1, ...[...table.tBodies[0].rows].map(row => Number(row.dataset.shipped) || 0));
-            table.style.setProperty('--most', most);
-        }).observe(table.tBodies[0], { childList: true });
 
         const defaultOf = group => group.querySelector('button[data-default]').dataset.value;
         const optionsOf = group => [...group.querySelectorAll('filter-segments button')];
@@ -464,10 +481,11 @@
                 const option = optionsOf(group).find(o => o.dataset.value === chosen);
                 optionsOf(group).forEach(o => o.setAttribute('aria-pressed', String(o === option)));
                 group.classList.toggle('chosen', chosen !== 'any');
-                group.querySelector('.group-value').textContent = option.textContent;
+                const optionLabel = option.dataset.label ?? option.textContent;
+                group.querySelector('.group-value').textContent = optionLabel;
                 if (chosen !== 'any') {
                     const label = group.querySelector('.group-label').textContent;
-                    active.push({ param: group.dataset.param, text: `${label}: ${option.textContent}` });
+                    active.push({ param: group.dataset.param, text: `${label}: ${optionLabel}` });
                 }
             }
             const count = document.querySelector('.filter-count');
@@ -559,7 +577,15 @@
                 closeSheet();
             }
         });
-        phone.addEventListener('change', () => openFilters(!phone.matches));
+        const fullPlaceholder = searchInput.placeholder;
+        function showPlaceholder() {
+            searchInput.placeholder = phone.matches ? 'Search repositories' : fullPlaceholder;
+        }
+
+        phone.addEventListener('change', () => {
+            openFilters(!phone.matches);
+            showPlaceholder();
+        });
 
         panel.addEventListener('click', async e => {
             const groupToggle = e.target.closest('.group-toggle');
@@ -600,6 +626,7 @@
         window.addEventListener('popstate', () => show(viewFromUrl()));
 
         openFilters(!phone.matches);
+        showPlaceholder();
         const stats = await http.get('/api/stats').fetchJson();
         Templates.fromSelector('#summary-template').withOverlay(stats).renderToSelector('metrics-strip');
         Templates.fromSelector('#headline-template').withOverlay(stats).renderToSelector('#headline');

@@ -27,7 +27,7 @@
     <header>
         <h1><img class="brand-icon" src="favicon.svg" alt="">Elaine <span class="page">/ Repository</span></h1>
         <nav aria-label="Pages">
-            <a href="index.html">Dashboard</a>
+            <a href="index.html">Repositories</a>
             <a href="governance.html">Governance</a>
             <a href="security.html">Security</a>
             <a href="inventory.html">Inventory</a>
@@ -587,7 +587,7 @@
                     !m && !p.unclassified_fork && { text: 'No manifest', kind: 'attention' },
                     p.unclassified_fork && { text: 'Unclassified fork', kind: 'attention' },
                     m?.lifecycle === 'end-of-life' && !p.archived && { text: 'End of life, not archived', kind: 'attention' },
-                    p.archived && { text: 'Archived', kind: 'neutral' },
+                    p.archived && { text: 'Archived', kind: 'attention' },
                     p.disabled && { text: 'Disabled', kind: 'attention' },
                 ].filter(Boolean),
                 numbers: [shippedNumber(p), imagesNumber(p), outdatedNumber(p), pendingNumber(p), failuresNumber(failures, scanners)],
