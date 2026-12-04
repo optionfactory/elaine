@@ -16,10 +16,11 @@ login. This document is about `serve`.
 developers: elaine reports what a manifest declares (stewards, tiers, compliance answers) and does not verify it. The
 manifests repository (`manifests_repository`, by default `elaine-<organization>-manifests`) is trusted the same way:
 whoever writes to it declares the manifest of every repository that has none of its own. A manifest decides more than
-what is shown: a lifecycle of `prototype` or `end-of-life` takes the repository out of the alert mails. What that trust
-covers on `serve`: manifest text, names, descriptions, dependency names and scanner output are shown to
-every employee and sent in the alert mails, always as text (template text nodes, `textContent` for the logs, escaped
-in the mails), so an author can mislead but cannot inject markup.
+what is shown: a lifecycle of `prototype` or `end-of-life` takes the repository out of the alert mails, and a manifest
+on a fork makes it scanned, while the dependencies of a fork without one are not scanned at all, so their
+vulnerabilities are unknown to elaine. What that trust covers on `serve`: manifest text, names, descriptions, dependency
+names and scanner output are shown to every employee and sent in the alert mails, always as text (template text nodes,
+`textContent` for the logs, escaped in the mails), so an author can mislead but cannot inject markup.
 
 ## What `serve` holds
 

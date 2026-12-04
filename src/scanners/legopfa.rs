@@ -11,7 +11,7 @@ impl Scanner for LegopfaScanner {
     }
 
     fn scan(&self, ctx: &ScanContext, stats: &mut RepoStats) -> anyhow::Result<()> {
-        if ctx.repo.archived || ctx.repo.fork || ctx.repo.disabled {
+        if stats.is_out_of_scope() {
             return Ok(());
         }
         if let Some(files) = ctx.matches.get("legopfa_confs") {

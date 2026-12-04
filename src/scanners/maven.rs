@@ -9,7 +9,7 @@ impl Scanner for MavenScanner {
         vec![("pom_files", Pattern::FileName("pom.xml".to_string()))]
     }
     fn scan(&self, ctx: &ScanContext, stats: &mut RepoStats) -> anyhow::Result<()> {
-        if ctx.repo.archived || ctx.repo.fork || ctx.repo.disabled {
+        if stats.is_out_of_scope() {
             return Ok(());
         }
         let Some(pom_paths) = ctx.matches.get("pom_files") else {

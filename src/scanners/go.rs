@@ -56,7 +56,7 @@ impl Scanner for GoScanner {
     }
 
     fn scan(&self, ctx: &ScanContext, stats: &mut RepoStats) -> anyhow::Result<()> {
-        if ctx.repo.archived || ctx.repo.fork || ctx.repo.disabled {
+        if stats.is_out_of_scope() {
             return Ok(());
         }
 

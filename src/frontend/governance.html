@@ -48,6 +48,8 @@
             (including explicit <em>out-of-scope</em> verdicts: deciding something does not apply is itself an assessment)
             or <em>pending</em>. Repositories without a manifest are not counted in the coverage percentage; bring them
             into the audit process first, then use this page to find the frameworks where assessments are still missing.
+            Unclassified forks (live forks without a manifest) are counted apart: give them a manifest if the
+            organization ships them, or archive them.
         </p>
 
         <compliance-grid>
@@ -143,6 +145,7 @@
                     <th>Assessed</th>
                     <th>Pending</th>
                     <th>Repos without manifest</th>
+                    <th>Unclassified forks</th>
                     <th>Coverage (repos with manifest)</th>
                 </tr>
             </thead>
@@ -164,6 +167,10 @@
                         <span data-tpl-if="pending == 0">0</span>
                     </td>
                     <td>{{ missing }}</td>
+                    <td>
+                        <a data-tpl-if="unclassified_forks > 0" href="index.html?manifest=unclassified-fork" title="Show the unclassified forks">{{ unclassified_forks }}</a>
+                        <span data-tpl-if="unclassified_forks == 0">0</span>
+                    </td>
                     <td>
                         <div class="coverage-bar">
                             <div class="coverage-fill" data-tpl-attr-append="coverage_attr"></div>
@@ -217,7 +224,8 @@
                     <td><span class="repo-link"><a data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></span></td>
                     <td><time data-tpl-datetime="r.pushed_at" data-tpl-title="#elaine:exactTime(r.pushed_at)">{{ #elaine:relativeTime(r.pushed_at) }}</time></td>
                     <td><badge data-tpl-class-append="`stale-{r.bucket}`">{{ r.months }} months</badge></td>
-                    <td class="no-manifest" data-tpl-if="!r.manifest"><badges><badge class="nomanifest">no manifest</badge></badges></td>
+                    <td class="no-manifest" data-tpl-if="r.unclassified_fork"><badges><badge class="unclassified-fork">unclassified fork</badge></badges></td>
+                    <td class="no-manifest" data-tpl-if="!r.manifest && !r.unclassified_fork"><badges><badge class="nomanifest">no manifest</badge></badges></td>
                     <td data-tpl-if="r.manifest">{{ r.type ?? 'unspecified' }}</td>
                     <td data-tpl-if="r.manifest">{{ r.tier ?? 'unspecified' }}</td>
                     <td data-tpl-if="r.manifest">{{ r.lifecycle ?? 'unspecified' }}</td>
@@ -295,6 +303,7 @@
                 assessed: r.assessed,
                 pending: r.pending,
                 missing: g.missing,
+                unclassified_forks: g.unclassified_forks,
                 coverage_pct: r.coverage_pct,
                 coverage_attr: ['style', `width: ${r.coverage_pct}%; --fill-color: ${color}`],
             };

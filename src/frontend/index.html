@@ -63,6 +63,7 @@
                 <state active data-default data-value="any"><svg><use href="icons.svg#icon-any"></use></svg><span>Any</span></state>
                 <state title="Elaine manifest present" data-value="manifest"><svg><use href="icons.svg#icon-manifest"></use></svg><span>Present</span></state>
                 <state title="Elaine manifest missing" data-value="nomanifest"><svg><use href="icons.svg#icon-nomanifest"></use></svg><span>Missing</span></state>
+                <state title="Live fork without a manifest: its dependencies are not scanned" data-value="unclassified-fork"><svg><use href="icons.svg#icon-forked"></use></svg><span>Unclassified fork</span></state>
             </state-button>
         </filter-group>
 
@@ -183,6 +184,10 @@
             <h2>Live Repositories without manifest</h2>
             {{ live_nomanifest }}
         </button>
+        <button class="metric-card unclassified" data-filter="live,unclassified-fork" title="Live forks without a manifest: their dependencies are not scanned">
+            <h2>Live unclassified forks</h2>
+            {{ live_unclassified_forks }}
+        </button>
     </template>
 
     <template id="projects-template">
@@ -200,7 +205,8 @@
                     <badge data-tpl-if="fork" class="fork">Fork</badge>
                     <badge data-tpl-if="disabled" class="disabled">Disabled</badge>
                     <badge data-tpl-if="archived" class="archived">Archived</badge>
-                    <badge data-tpl-if="!manifest" class="nomanifest">No Manifest</badge>
+                    <badge data-tpl-if="unclassified_fork" class="unclassified-fork">Unclassified fork</badge>
+                    <badge data-tpl-if="!manifest && !unclassified_fork" class="nomanifest">No Manifest</badge>
                     <badge data-tpl-if="manifest?.tier" class="tier">{{ manifest.tier }}</badge>
                     <badge data-tpl-if="manifest?.lifecycle" class="lifecycle">{{ manifest.lifecycle }}</badge>
                     <badge data-tpl-if="failed_checks > 0" class="failed-checks">{{ failed_checks }} check{{ failed_checks > 1 ? 's' : '' }} failed</badge>

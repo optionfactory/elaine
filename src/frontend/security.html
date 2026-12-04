@@ -49,7 +49,8 @@
             ingress across their environments). The top-left corner, high tier on the open internet, is where
             a vulnerability has the highest chance of turning into an incident, so it deserves attention first.
             Cell intensity reflects the combined tier &times; exposure weight. Select a cell to list its repositories
-            in the ranking below; repositories without a manifest count as tier4 with unknown exposure.
+            in the ranking below; repositories without a manifest count as tier4 with unknown exposure. Unclassified
+            forks (live forks without a manifest) are left out of both: elaine does not scan their dependencies.
         </p>
 
         <risk-grid>
@@ -191,7 +192,8 @@
                     <td><span class="repo-link"><a data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></span></td>
                     <td>{{ r.scanner }}</td>
                     <td>{{ r.checks.join(', ') }}</td>
-                    <td class="no-manifest" data-tpl-if="!r.manifest"><badges><badge class="nomanifest">no manifest</badge></badges></td>
+                    <td class="no-manifest" data-tpl-if="r.unclassified_fork"><badges><badge class="unclassified-fork">unclassified fork</badge></badges></td>
+                    <td class="no-manifest" data-tpl-if="!r.manifest && !r.unclassified_fork"><badges><badge class="nomanifest">no manifest</badge></badges></td>
                     <td data-tpl-if="r.manifest">{{ r.tier ?? 'unspecified' }}</td>
                     <td><a data-tpl-href="`#log/{r.name}/{r.scanner}`">logs</a></td>
                 </tr>
@@ -352,6 +354,10 @@
                 </tr>
             </tbody>
         </table>
+        <p class="rows-note" data-tpl-if="unclassified_forks > 0">
+            Left out: {{ unclassified_forks }} unclassified fork{{ unclassified_forks > 1 ? 's' : '' }}, whose dependencies are not scanned.
+            <a href="index.html?manifest=unclassified-fork">List them</a>
+        </p>
     </template>
 
     <template id="risk-repos-template">
@@ -427,6 +433,7 @@
 
         const matrix = {
             exposures: s.risk.exposures,
+            unclassified_forks: s.risk.unclassified_forks,
             rows: s.risk.rows.map(row => ({
                 tier: row.tier,
                 cells: row.cells.map((cell, i) => ({

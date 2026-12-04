@@ -12,8 +12,10 @@ pub struct Governance {
     pub coverage: Vec<CoverageRow>,
     /// Live repositories declaring a compliance block.
     pub with_compliance: usize,
-    /// Live repositories without a compliance block (manifest missing or partial).
+    /// Live repositories without a compliance block (manifest missing or partial), unclassified forks apart.
     pub missing: usize,
+    /// Live forks without a manifest.
+    pub unclassified_forks: usize,
     /// Stewardship recap, sorted by active project count then steward name.
     pub stewards_recap: Vec<StewardRecap>,
     /// Stewards written as an email, one row per repository and email, sorted by repository.
@@ -142,10 +144,12 @@ impl Governance {
             .collect();
         end_of_life_unarchived.sort_by(|a, b| a.name.cmp(&b.name));
 
+        let unclassified_forks = live.iter().filter(|p| p.is_unclassified_fork()).count();
         Self {
             coverage,
             with_compliance: compliances.len(),
-            missing: live.len() - compliances.len(),
+            missing: live.len() - compliances.len() - unclassified_forks,
+            unclassified_forks,
             stewards_recap,
             steward_emails,
             end_of_life_unarchived,

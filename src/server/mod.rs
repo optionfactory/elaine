@@ -14,7 +14,9 @@ pub struct DashboardStats {
     pub all: usize,
     pub live: usize,
     pub live_manifest: usize,
+    /// Live repositories without a manifest, unclassified forks apart.
     pub live_nomanifest: usize,
+    pub live_unclassified_forks: usize,
 }
 
 impl DashboardStats {
@@ -28,6 +30,8 @@ impl DashboardStats {
             s.live += 1;
             if r.manifest.is_some() {
                 s.live_manifest += 1;
+            } else if r.is_unclassified_fork() {
+                s.live_unclassified_forks += 1;
             } else {
                 s.live_nomanifest += 1;
             }
@@ -95,6 +99,16 @@ mod tests {
         assert_eq!(s.live, 3);
         assert_eq!(s.live_manifest, 1);
         assert_eq!(s.live_nomanifest, 2);
+    }
+
+    #[test]
+    fn unclassified_forks_are_counted_apart_from_the_repositories_without_manifest() {
+        let fork = |manifest: bool| RepoStats {
+            fork: true,
+            ..repo(false, manifest)
+        };
+        let s = DashboardStats::calculate(&[fork(false), fork(true), repo(false, false)]);
+        assert_eq!((s.live, s.live_manifest, s.live_nomanifest, s.live_unclassified_forks), (3, 1, 1, 1));
     }
 
     #[test]

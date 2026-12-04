@@ -258,7 +258,7 @@ metrics-grid {
     margin-bottom: 2rem;
 
     @media (min-width: 1024px) {
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(5, 1fr);
     }
 
     .metric-card {
@@ -293,6 +293,10 @@ metrics-grid {
 
         &.noncompliant {
             border-top-color: var(--danger);
+        }
+
+        &.unclassified {
+            border-top-color: var(--warning);
         }
 
         h2 {
@@ -642,6 +646,11 @@ badges {
             color: #f5f3ff;
         }
 
+        &.unclassified-fork {
+            background: #a16207;
+            color: #fefce8;
+        }
+
         &.archived {
             background: #475569;
             color: var(--text);
@@ -702,7 +711,7 @@ table {
     }
 
     &.compliance {
-        grid-template-columns: auto auto auto auto 1fr;
+        grid-template-columns: auto auto auto auto auto 1fr;
     }
 
     &.vulns-board {

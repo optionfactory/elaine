@@ -12,6 +12,9 @@ impl Scanner for PinchScanner {
         vec![("pinch_manifest", Pattern::ExactPath(PathBuf::from("pinch.yaml")))]
     }
     fn scan(&self, ctx: &ScanContext, stats: &mut RepoStats) -> anyhow::Result<()> {
+        if stats.is_unclassified_fork() {
+            return Ok(());
+        }
         let Some(rel_path) = ctx.matches.get("pinch_manifest").and_then(|paths| paths.first()) else {
             stats.checked_for_containers();
             return Ok(());

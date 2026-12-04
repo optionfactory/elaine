@@ -36,6 +36,7 @@ pub struct FailureRow {
     pub html_url: String,
     pub tier: Option<ServiceTier>,
     pub manifest: bool,
+    pub unclassified_fork: bool,
     pub scanner: ScannerKind,
     pub checks: Vec<String>,
 }
@@ -78,9 +79,11 @@ pub struct ArtifactRow {
 pub struct Risk {
     pub exposures: Vec<&'static str>,
     pub rows: Vec<RiskMatrixRow>,
-    /// Every live repository, sorted by score (full list; top-N slicing is presentation), so that each matrix
-    /// cell can list its own.
+    /// Every live repository but the unclassified forks, sorted by score (full list; top-N slicing is presentation),
+    /// so that each matrix cell can list its own.
     pub worst: Vec<WorstRow>,
+    /// Live forks without a manifest: never scanned, so left out of the matrix and the ranking.
+    pub unclassified_forks: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -237,6 +240,7 @@ impl Security {
                         html_url: p.html_url.clone(),
                         tier,
                         manifest: p.manifest.is_some(),
+                        unclassified_fork: p.is_unclassified_fork(),
                         scanner: *kind,
                         checks: checks
                             .iter()
@@ -351,6 +355,7 @@ impl Risk {
 
         let classified: Vec<(&RepoStats, ServiceTier, Exposure, usize, usize)> = live
             .iter()
+            .filter(|p| !p.is_unclassified_fork())
             .map(|p| {
                 let tier = p.manifest.as_ref().and_then(|m| m.tier).unwrap_or(ServiceTier::Tier4);
                 let exposure = p.manifest.as_ref().map(Exposure::from_manifest).unwrap_or(Exposure::Unknown);
@@ -417,6 +422,7 @@ impl Risk {
             exposures: EXPOSURES.iter().map(|e| e.as_str()).collect(),
             rows,
             worst: worst.into_iter().map(|(_, row)| row).collect(),
+            unclassified_forks: live.len() - classified.len(),
         }
     }
 }

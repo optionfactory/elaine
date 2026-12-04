@@ -77,8 +77,8 @@ pub struct OutdatedDependency {
 }
 
 /// Raised when the scanners change what they find: a repository scanned with an older format is scanned again even
-/// when it did not change. 2: shipped or build only, Go modules compiled only.
-pub const SCAN_FORMAT: u32 = 2;
+/// when it did not change. 2: shipped or build only, Go modules compiled only. 3: forks with a manifest are scanned.
+pub const SCAN_FORMAT: u32 = 3;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct RepoStats {
@@ -166,6 +166,17 @@ impl RepoStats {
     pub fn is_alerted(&self) -> bool {
         let lifecycle = self.manifest.as_ref().and_then(|m| m.lifecycle);
         !self.archived && !matches!(lifecycle, Some(LifecycleType::Prototype | LifecycleType::EndOfLife))
+    }
+
+    /// A live fork without a manifest: nothing says the organization ships it.
+    pub fn is_unclassified_fork(&self) -> bool {
+        self.fork && !self.archived && self.manifest.is_none()
+    }
+
+    /// Whether the dependency and image scanners leave the repository out: archived, disabled, or a fork without a
+    /// manifest. The manifest is known only once the elaine scanner ran.
+    pub fn is_out_of_scope(&self) -> bool {
+        self.archived || self.disabled || self.is_unclassified_fork()
     }
 
     pub fn record_check(&mut self, kind: ScannerKind, check: &str, status: CheckStatus) {
@@ -390,9 +401,10 @@ pub fn scan_repository(
         p.set_message(format!("[{}] Scanning filesystem...", repo.name));
     }
 
+    // the elaine scanner first: whether the others skip a fork depends on the manifest it finds
     let scanners: Vec<Box<dyn Scanner>> = vec![
-        Box::new(PinchScanner),
         Box::new(ElaineScanner),
+        Box::new(PinchScanner),
         Box::new(DockerScanner),
         Box::new(MavenScanner),
         Box::new(RustScanner),
@@ -458,6 +470,39 @@ mod tests {
         stats.add_outdated_dependencies(ScannerKind::Maven, anarchitect);
         let scanners: Vec<_> = stats.outdated_dependencies.unwrap().into_iter().map(|dep| dep.scanner).collect();
         assert_eq!(scanners, [Some(ScannerKind::Maven)]);
+    }
+
+    #[test]
+    fn a_fork_is_scanned_only_with_a_manifest() {
+        let dir = TempDir::new().unwrap();
+        std::fs::create_dir_all(dir.path().join("patched-main")).unwrap();
+        std::fs::write(dir.path().join("patched-main/Dockerfile"), "FROM debian:13\n").unwrap();
+        let tarball = dir.path().join("patched.tar.gz");
+        let mut archive = tar::Builder::new(flate2::write::GzEncoder::new(
+            std::fs::File::create(&tarball).unwrap(),
+            flate2::Compression::fast(),
+        ));
+        archive.append_dir_all("patched-main", dir.path().join("patched-main")).unwrap();
+        archive.into_inner().unwrap().finish().unwrap();
+        let fork = GithubRepository {
+            name: "patched".into(),
+            fork: true,
+            ..Default::default()
+        };
+        let central = CentralManifests {
+            repository: Some("manifests".into()),
+            manifests: BTreeMap::from([(
+                "patched".to_string(),
+                Some(serde_json::from_str(r#"{"schema_version":1,"name":"patched"}"#).unwrap()),
+            )]),
+            orphans: Vec::new(),
+        };
+
+        let unclassified = scan_repository(&fork, &tarball, &CentralManifests::default(), None, None).unwrap();
+        let classified = scan_repository(&fork, &tarball, &central, None, None).unwrap();
+
+        assert!(unclassified.docker_files.is_empty());
+        assert_eq!(classified.docker_files, [PathBuf::from("Dockerfile")]);
     }
 
     #[test]

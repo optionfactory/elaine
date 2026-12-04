@@ -115,7 +115,8 @@
             <badge data-tpl-if="fork" class="fork">Fork</badge>
             <badge data-tpl-if="disabled" class="disabled">Disabled</badge>
             <badge data-tpl-if="archived" class="archived">Archived</badge>
-            <badge data-tpl-if="!manifest" class="nomanifest">No manifest</badge>
+            <badge data-tpl-if="unclassified_fork" class="unclassified-fork">Unclassified fork</badge>
+            <badge data-tpl-if="!manifest && !unclassified_fork" class="nomanifest">No manifest</badge>
             <badge data-tpl-if="manifest?.tier" class="tier">{{ manifest.tier }}</badge>
             <badge data-tpl-if="manifest?.lifecycle" class="lifecycle">{{ manifest.lifecycle }}</badge>
             <badge data-tpl-if="failed_checks > 0" class="failed-checks">{{ failed_checks }} check{{ failed_checks > 1 ? 's' : '' }} failed</badge>
@@ -141,7 +142,11 @@
     </template>
 
     <template id="manifest-template">
-        <p class="nothing" data-tpl-if="!manifest">No manifest: this repository has no <code>elaine.yaml</code>, so it declares nothing.</p>
+        <p class="nothing" data-tpl-if="!manifest && !unclassified_fork">No manifest: this repository has no <code>elaine.yaml</code>, so it declares nothing.</p>
+        <p class="nothing" data-tpl-if="unclassified_fork">
+            Unclassified fork: no manifest declares it, so its dependencies are not scanned. Give it a
+            manifest in the central manifests repository if the organization ships it; archive it otherwise.
+        </p>
         <p class="section-intro" data-tpl-if="manifest_central">
             Declared in the central manifests repository: this repository has no <code>elaine.yaml</code> of its own.
         </p>

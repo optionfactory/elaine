@@ -52,6 +52,7 @@ struct StalenessRow {
     pushed_at: String,
     months: i64,
     manifest: bool,
+    unclassified_fork: bool,
     #[serde(rename = "type")]
     project_type: Option<ProjectType>,
     tier: Option<ServiceTier>,
@@ -77,6 +78,7 @@ pub async fn api_staleness_handler(State(state): State<Arc<AppState>>) -> impl I
                 pushed_at: p.pushed_at.clone(),
                 months,
                 manifest: p.manifest.is_some(),
+                unclassified_fork: p.is_unclassified_fork(),
                 project_type: p.manifest.as_ref().and_then(|m| m.project_type),
                 tier: p.manifest.as_ref().and_then(|m| m.tier),
                 lifecycle: p.manifest.as_ref().and_then(|m| m.lifecycle),
@@ -136,11 +138,12 @@ pub async fn api_projects_handler(State(state): State<Arc<AppState>>, Query(quer
     ([(TOTAL_COUNT, total.to_string())], Json(paginated)).into_response()
 }
 
-/// A repository with what the last image scan found in each image it runs.
+/// A repository, whether it is an unclassified fork, and what the last image scan found in each image it runs.
 #[derive(serde::Serialize)]
 struct ProjectView<'a> {
     #[serde(flatten)]
     repo: &'a RepoStats,
+    unclassified_fork: bool,
     images: Vec<ImageSummary>,
 }
 
@@ -148,6 +151,7 @@ impl<'a> ProjectView<'a> {
     fn of(repo: &'a RepoStats, images: &BTreeMap<String, ImageScan>) -> Self {
         Self {
             repo,
+            unclassified_fork: repo.is_unclassified_fork(),
             images: repo
                 .containers
                 .iter()
@@ -367,7 +371,10 @@ fn matches_filters(p: &RepoStats, filters: &[&str]) -> bool {
     if filters.contains(&"manifest") && !manifest {
         return false;
     }
-    if filters.contains(&"nomanifest") && manifest {
+    if filters.contains(&"nomanifest") && (manifest || p.is_unclassified_fork()) {
+        return false;
+    }
+    if filters.contains(&"unclassified-fork") && !p.is_unclassified_fork() {
         return false;
     }
     if filters.contains(&"vulns") && !has_vulns {
