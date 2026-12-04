@@ -23,6 +23,7 @@ use crate::scanners::npm::NpmScanner;
 use crate::scanners::pathcollector::{PathCollector, Pattern};
 use crate::scanners::pinch::PinchScanner;
 use crate::scanners::rust::RustScanner;
+use crate::schema::LifecycleType;
 use indicatif::ProgressBar;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
@@ -154,6 +155,13 @@ impl RepoStats {
             checked_dependencies: BTreeMap::new(),
         }
     }
+    /// Whether the alert mails cover the repository: not archived, and not declared a prototype or at its end of life.
+    /// A repository without a declared lifecycle is covered.
+    pub fn is_alerted(&self) -> bool {
+        let lifecycle = self.manifest.as_ref().and_then(|m| m.lifecycle);
+        !self.archived && !matches!(lifecycle, Some(LifecycleType::Prototype | LifecycleType::EndOfLife))
+    }
+
     pub fn record_check(&mut self, kind: ScannerKind, check: &str, status: CheckStatus) {
         self.health.entry(kind).or_default().insert(check.to_string(), status);
     }

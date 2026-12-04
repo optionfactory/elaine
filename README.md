@@ -133,12 +133,16 @@ on a loopback address; `smtp_port` defaults to 587, and the domain of `from` is 
 A vulnerability is new once per repository, artifact and advisory: the same advisory at another version of the
 artifact is not. The first push, or the first after the data was lost, sends nothing. A repository counts only when both
 pushes scanned it for vulnerabilities, so a scan that failed once does not make all its vulnerabilities new at the
-next; a repository that shows up for the first time counts whole. Archived repositories are left out. The push
-answers without waiting for the mail; a mail that fails is only logged.
+next; a repository that shows up for the first time counts whole. Archived repositories are left out, and so are the
+ones whose manifest declares the lifecycle `prototype` or `end-of-life`: they stay on the dashboard, only the mails skip
+them. A repository without a manifest, or without a lifecycle in it, is mailed. One that leaves `prototype` is mailed
+from then on only for what is new: what it already had is not announced. The push answers without waiting for the mail;
+a mail that fails is only logged.
 
 The container images follow the same rules, with the image compared without its tag (moving a repository to a newer tag
 does not announce again what the newer tag still has), and only their fixable high and critical vulnerabilities are
-mailed. The first push that scanned images sends nothing for them. A tag the previous push could not scan (Docker Hub
+mailed. An image is mailed when at least one repository the mails cover runs it, and the mail names only those
+repositories. The first push that scanned images sends nothing for them. A tag the previous push could not scan (Docker Hub
 rate limits the inspections) sends nothing either, rather than being compared with the other tags of its image.
 
 ### Container images

@@ -70,6 +70,9 @@ site. Sign-ins and refused logins are logged with the email; no token or secret 
 - **No history**: a push replaces everything, and the alerts compare only with the previous push, so the token holder
   can hide a vulnerability from the next alert by pushing once without it. The first push after a loss of data sends
   no mail.
+- **A manifest can take its repository out of the mails**: one that declares the lifecycle `prototype` or
+  `end-of-life` is left out of the alert mails, and elaine does not verify the declaration. The repository stays on
+  the dashboard, with the lifecycle it declares.
 - **No rate limit, no timeouts** inside `serve`: they are the reverse proxy's job, as are TLS and HSTS. The proxy must
   allow bodies of up to 16 MB on `/api/snapshot` only.
 - **Without `login`**, the dashboard is open to whoever reaches its port.

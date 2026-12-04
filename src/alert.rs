@@ -20,7 +20,8 @@ pub struct Scan<'a> {
 ///
 /// Without a previous push (the first one, or the first after a restore) nothing is new. A repository counts only when
 /// both pushes scanned it for vulnerabilities, so one failed scan does not make all its vulnerabilities look new at the
-/// next; one that appears for the first time counts whole. Archived repositories are left out.
+/// next; one that appears for the first time counts whole. Only the repositories the alerts cover count (see
+/// [`RepoStats::is_alerted`]).
 pub fn new_vulnerabilities<'a>(previous: Option<&[RepoStats]>, current: &'a [RepoStats]) -> Vec<(&'a RepoStats, &'a Vulnerability)> {
     let Some(previous) = previous else {
         return Vec::new();
@@ -39,7 +40,7 @@ pub fn new_vulnerabilities<'a>(previous: Option<&[RepoStats]>, current: &'a [Rep
         })
         .collect();
     let mut found = Vec::new();
-    for repo in current.iter().filter(|repo| !repo.archived) {
+    for repo in current.iter().filter(|repo| repo.is_alerted()) {
         let Some(vulns) = &repo.vulnerabilities else {
             continue;
         };
@@ -59,7 +60,7 @@ pub fn new_vulnerabilities<'a>(previous: Option<&[RepoStats]>, current: &'a [Rep
     found
 }
 
-/// A fixable vulnerability of an image, with the live repositories that run it.
+/// A fixable vulnerability of an image, with the repositories the alerts cover that run it.
 pub struct NewImageVulnerability<'a> {
     pub image: &'a str,
     pub vuln: &'a ImageVulnerability,
@@ -74,6 +75,7 @@ pub struct NewImageVulnerability<'a> {
 /// the first from a scanning machine with grype); an image counts only when both pushes scanned it, and one that
 /// appears for the first time counts whole. A tag the previous push could not scan (the registry rate limits the
 /// inspections) is skipped as well, not compared with the other tags of its image, which do not have its packages.
+/// An image that no repository covered by the alerts runs is left out.
 pub fn new_image_vulnerabilities<'a>(previous: Option<&BTreeMap<String, ImageScan>>, current: &Scan<'a>) -> Vec<NewImageVulnerability<'a>> {
     let Some(previous) = previous.filter(|previous| previous.values().any(|scan| matches!(scan, ImageScan::Scanned { .. }))) else {
         return Vec::new();
@@ -105,7 +107,7 @@ pub fn new_image_vulnerabilities<'a>(previous: Option<&BTreeMap<String, ImageSca
         let repos: Vec<&str> = current
             .projects
             .iter()
-            .filter(|p| !p.archived && p.containers.iter().flatten().any(|c| c == image))
+            .filter(|p| p.is_alerted() && p.containers.iter().flatten().any(|c| c == image))
             .map(|p| p.name.as_str())
             .collect();
         if repos.is_empty() {
@@ -507,6 +509,40 @@ mod tests {
         current[0].vulnerabilities.as_mut().unwrap()[1].build_only = true;
         let found = new_vulnerabilities(Some(&previous), &current);
         assert_eq!(ids(&found), ["core GHSA-1", "core GHSA-3"]);
+    }
+
+    #[test]
+    fn prototypes_and_ended_repositories_are_not_mailed() {
+        let mut prototype = repo("lab", Some(&[("log4j", "GHSA-1")]));
+        prototype.manifest = serde_json::from_str(r#"{ "schema_version": 1, "name": "lab", "lifecycle": "prototype" }"#).unwrap();
+        let mut deprecated = repo("old", Some(&[("log4j", "GHSA-1")]));
+        deprecated.manifest = serde_json::from_str(r#"{ "schema_version": 1, "name": "old", "lifecycle": "deprecated" }"#).unwrap();
+        let current = [prototype, deprecated, repo("core", Some(&[("log4j", "GHSA-1")]))];
+        let found = new_vulnerabilities(Some(&[]), &current);
+        assert_eq!(ids(&found), ["old GHSA-1", "core GHSA-1"]);
+    }
+
+    #[test]
+    fn an_image_is_mailed_with_only_the_repositories_the_alerts_cover() {
+        let mut ended = repo("legacy", Some(&[]));
+        ended.manifest = serde_json::from_str(r#"{ "schema_version": 1, "name": "legacy", "lifecycle": "end-of-life" }"#).unwrap();
+        ended.containers = Some(vec!["postgres:17".into(), "redis:7".into()]);
+        let mut active = repo("web", Some(&[]));
+        active.containers = Some(vec!["redis:7".into()]);
+        let images = BTreeMap::from([
+            ("postgres:17".to_string(), scanned(&[("libpq", "CVE-1", Severity::High)])),
+            ("redis:7".to_string(), scanned(&[("redis", "CVE-2", Severity::High)])),
+        ]);
+        let projects = [ended, active];
+        let current = Scan {
+            projects: &projects,
+            images: &images,
+        };
+        let found: Vec<_> = new_image_vulnerabilities(Some(&BTreeMap::from([("nginx:1".to_string(), scanned(&[]))])), &current)
+            .into_iter()
+            .map(|hit| format!("{} {} {}", hit.image, hit.vuln.vuln_id, hit.repos.join(",")))
+            .collect();
+        assert_eq!(found, ["redis:7 CVE-2 web"]);
     }
 
     #[test]
