@@ -323,7 +323,7 @@ async fn add_security_headers(request: axum::extract::Request, next: middleware:
         .collect();
     let policy = format!(
         "default-src 'self'; script-src 'self'{hashes}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; \
-         object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+         font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     );
     if let Ok(policy) = HeaderValue::from_str(&policy) {
         parts.headers.insert(header::CONTENT_SECURITY_POLICY, policy);

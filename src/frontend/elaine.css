@@ -1,23 +1,107 @@
-/* Design tokens */
+@font-face {
+    font-family: "Space Grotesk";
+    src: url("vendor/fonts/space-grotesk-latin.woff2") format("woff2");
+    font-weight: 500;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Plus Jakarta Sans";
+    src: url("vendor/fonts/plus-jakarta-sans-latin.woff2") format("woff2");
+    font-weight: 200 800;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "JetBrains Mono";
+    src: url("vendor/fonts/jetbrains-mono-latin.woff2") format("woff2");
+    font-weight: 400 800;
+    font-style: normal;
+    font-display: swap;
+}
+
+/* Design tokens: OptionFactory brand, dark by default */
 :root {
-    --bg: #0f172a;
-    --card-bg: #1e293b;
-    --border: #334155;
-    --text: #f8fafc;
-    --text-muted: #94a3b8;
-    --primary: #38bdf8;
-    --success: #34d399;
-    --warning: #fbbf24;
-    --danger: #f87171;
-    --info: #3b82f6;
-    --neutral: #64748b;
+    color-scheme: dark;
 
-    /* blended tints, derived from the base palette */
-    --surface-hover: color-mix(in srgb, white 3%, var(--card-bg));
-    --surface-selected: color-mix(in srgb, var(--primary) 10%, var(--card-bg));
-    --nav-pill-active: color-mix(in srgb, var(--primary) 10%, var(--bg));
-    --table-border: color-mix(in srgb, var(--border) 50%, var(--bg));
+    --surface: #13181C;
+    --ink: #F4F3F4;
+    --ink-secondary: #B8BEC4;
+    --ink-muted: #8A9096;
+    --divider: #31383D;
+    --card: #1F2326;
+    --code-bg: #0B0F12;
+    --blue: #1E56D9;
+    --on-blue: #FBFBFB;
+    --blue-text: #7FA2F0;
+    --blue-tint: #DCE5FA;
+    --orange: #FF6835;
+    --orange-text: #FF6835;
+    --on-orange: #13181C;
+    --eyebrow: var(--orange-text);
+    --shadow: 0 4px 12px rgb(0 0 0 / 30%);
+    --scrim: rgb(11 15 18 / 60%);
 
+    --font-title: "Space Grotesk", "Segoe UI", Roboto, Arial, sans-serif;
+    --font-text: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+    --radius-control: 12px;
+    --radius-card: 20px;
+    --radius-pill: 999px;
+
+    /* semantic names the rules use: two state colours, blue for fine and orange for look at it */
+    --bg: var(--surface);
+    --card-bg: var(--card);
+    --border: var(--divider);
+    --text: var(--ink);
+    --text-secondary: var(--ink-secondary);
+    --text-muted: var(--ink-muted);
+    --primary: var(--blue-text);
+    --link-hover: var(--blue-tint);
+    --success: var(--blue-text);
+    --warning: var(--orange-text);
+    --danger: var(--orange-text);
+    --info: var(--blue);
+    --neutral: var(--ink-muted);
+
+    /* behind orange text: a tint on dark; on light any tint takes #C2441A under 4.5:1, so an outline instead */
+    --orange-tint: color-mix(in srgb, var(--orange) 15%, var(--card));
+    --orange-edge: transparent;
+
+    --surface-hover: color-mix(in srgb, var(--ink) 4%, var(--card));
+    --surface-selected: color-mix(in srgb, var(--blue) 16%, var(--card));
+    --table-border: color-mix(in srgb, var(--divider) 50%, var(--surface));
+}
+
+@media (prefers-color-scheme: light) {
+    :root {
+        color-scheme: light;
+
+        --surface: #F4F3F4;
+        --ink: #13181C;
+        --ink-secondary: #4A5258;
+        --ink-muted: #6B7278;
+        --divider: #C9CDD1;
+        --card: #FBFBFB;
+        --code-bg: #FBFBFB;
+        --blue-text: #1A47B0;
+        --orange: #C2441A;
+        --orange-text: #C2441A;
+        --on-orange: #FBFBFB;
+        --eyebrow: var(--blue);
+        /* #6B7278 reaches only 4.4:1 on #F4F3F4: text needs the secondary ink to stay above 4.5:1 */
+        --text-muted: var(--ink-secondary);
+        --shadow: 0 4px 12px rgb(19 24 28 / 12%);
+
+        --orange-tint: transparent;
+        --orange-edge: var(--orange);
+
+        --link-hover: var(--blue-text);
+        --table-border: var(--divider);
+    }
 }
 
 /* Reset */
@@ -70,7 +154,7 @@ html {
 body {
     background-color: var(--bg);
     color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--font-text);
     line-height: 1.5;
     min-height: 100vh;
 
@@ -90,112 +174,101 @@ body {
     }
 }
 
-/* Top bar */
-header {
+h1,
+h2 {
+    font-family: var(--font-title);
+    font-weight: 500;
+}
+
+code,
+kbd,
+pre {
+    font-family: var(--font-mono);
+}
+
+/* Top bar: the mark, the pages, the sign-out and, on the pages that have them, the sections */
+body>header {
+    --gutter: max(1rem, calc((100% - 1200px) / 2 + 1rem));
     position: sticky;
     top: 0;
     z-index: 10;
     display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 0rem;
-
-    @media (min-width: 1024px) {
-        gap: 0.5rem;
-    }
-
     flex-wrap: wrap;
+    align-items: center;
+    gap: 0 2rem;
+    padding: 0 var(--gutter);
     background: color-mix(in srgb, var(--bg) 92%, transparent);
     backdrop-filter: blur(8px);
     border-bottom: 1px solid var(--border);
 
+    @media (max-width: 600px) {
+        column-gap: 1.25rem;
+    }
+
     h1 {
-        order: -2;
         display: flex;
-        flex-wrap: nowrap;
         align-items: center;
         gap: 0.5rem;
-        margin: 0.75rem 0 0.75rem 1rem;
+        min-width: 0;
+        max-width: 100%;
+        padding: 0.75rem 0;
         font-size: 1.25rem;
-        font-weight: 700;
+        line-height: 1.2;
         color: var(--text);
         white-space: nowrap;
 
         .brand-icon {
-            width: 1em;
-            height: 1em;
+            flex: none;
+            width: 1.1em;
+            height: 1.1em;
         }
 
+        /* the repository or steward shown, on the pages that have no entry in the navigation */
         .page {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            font-family: var(--font-text);
+            font-size: 1rem;
             font-weight: 400;
+            color: var(--text-secondary);
         }
     }
 
     &>nav:nth-of-type(1) {
         display: flex;
+        flex: 1 1 auto;
         flex-wrap: wrap;
-        gap: 0.5rem;
-        margin: 0.75rem 1rem;
+        gap: 0 1.5rem;
 
-        @media (min-width: 1024px) {
-            margin: 0.75rem 1rem 0.75rem auto;
+        @media (max-width: 600px) {
+            column-gap: 1.25rem;
         }
 
         a {
-            display: inline-flex;
-            align-items: center;
-            padding: 0.37rem;
-
-            @media (min-width: 1024px) {
-                padding: 0.375rem 0.875rem;
-            }
-
-
-            border-radius: 6px;
+            padding: 0.625rem 0;
+            border-bottom: 2px solid transparent;
             font-size: 0.875rem;
-            font-weight: 600;
-            color: var(--text-muted);
+            color: var(--text-secondary);
             text-decoration: none;
-            background: var(--card-bg);
-            border: 1px solid var(--border);
-            cursor: pointer;
 
             &:hover {
                 color: var(--text);
-                background: var(--surface-hover);
-                box-shadow: 0 4px 12px rgb(from black r g b / 30%);
             }
 
-            &.active {
+            &[aria-current="page"] {
                 color: var(--text);
-                background: var(--surface-selected);
-                box-shadow: 0 4px 12px rgb(from var(--primary) r g b / 20%);
+                border-bottom-color: var(--blue);
             }
         }
     }
 
-    &>nav:nth-of-type(1):has(+ .sign-out) {
-        @media (min-width: 1024px) {
-            margin-right: 0;
-        }
-    }
-
-    /* on narrow screens, on the row of the title: the views fill theirs */
     .sign-out {
-        order: -1;
         display: inline-flex;
         align-items: center;
-        margin: 0.75rem 1rem 0.75rem auto;
-        padding: 0.375rem 0.6rem;
-        border-radius: 6px;
-        color: var(--danger);
-        background: color-mix(in srgb, var(--danger) 10%, var(--card-bg));
-        border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border));
-
-        @media (min-width: 1024px) {
-            order: 0;
-            margin-left: 0;
-        }
+        margin-left: auto;
+        padding: 0.375rem;
+        border-radius: var(--radius-control);
+        color: var(--text-secondary);
 
         svg {
             width: 1.3125rem;
@@ -203,32 +276,27 @@ header {
         }
 
         &:hover {
-            color: var(--bg);
-            background: var(--danger);
-            box-shadow: 0 4px 12px rgb(from var(--danger) r g b / 25%);
+            color: var(--text);
+            background: var(--surface-hover);
         }
     }
 
     &>nav:nth-of-type(2) {
         display: flex;
-        flex-wrap: nowrap;
-        gap: 0.25rem;
         flex-basis: 100%;
-        padding: 0.5rem max(1rem, calc((100vw - 1200px + 2rem) / 2)) 0.5rem;
+        flex-wrap: wrap;
+        gap: 0.125rem 1.25rem;
+        padding: 0.375rem 0;
         border-top: 1px solid var(--border);
+        /* the separator runs across the whole header, beyond the gutters */
+        border-image: linear-gradient(var(--border), var(--border)) 1 0 0 / 1px 0 0 / 0 100vmax;
 
         a {
-            display: inline-flex;
-            align-items: center;
-            padding: 0.25rem 0.75rem;
-            border-radius: 9999px;
-            font-size: 0.8rem;
-            font-weight: 600;
-            color: var(--text-muted);
+            padding: 0.125rem 0;
+            font-size: 0.8125rem;
+            font-weight: 500;
+            color: var(--text-secondary);
             text-decoration: none;
-            cursor: pointer;
-
-
 
             &:hover {
                 color: var(--text);
@@ -236,12 +304,9 @@ header {
 
             &.active {
                 color: var(--primary);
-                background: var(--nav-pill-active);
             }
         }
     }
-
-
 }
 
 
@@ -269,12 +334,13 @@ metrics-grid {
         background: var(--card-bg);
         border: 1px solid var(--border);
         border-top-width: 4px;
-        border-radius: 8px;
+        border-radius: var(--radius-control);
         padding: 0.5rem 1rem;
-        font-size: 1.4rem;
-        font-weight: bold;
-        color: var(--primary);
-        font-family: inherit;
+        font-family: var(--font-title);
+        font-size: 1.75rem;
+        font-weight: 500;
+        line-height: 1.3;
+        color: var(--text);
         user-select: none;
         outline: none;
         transition: background-color 0.15s ease, box-shadow 0.15s ease;
@@ -300,20 +366,22 @@ metrics-grid {
         }
 
         h2 {
+            font-family: var(--font-text);
             font-size: 0.875rem;
-            font-weight: normal;
-            color: var(--text-muted);
+            font-weight: 400;
+            line-height: 1.5;
+            color: var(--text-secondary);
             margin-bottom: 0.25rem;
         }
 
         &:hover {
             background: var(--surface-hover);
-            box-shadow: 0 4px 12px rgb(from black r g b / 30%);
+            box-shadow: var(--shadow);
         }
 
         &.active {
             background: var(--surface-selected);
-            box-shadow: 0 4px 12px rgb(from var(--primary) r g b / 20%);
+            border-color: var(--blue);
         }
 
         &:focus-visible {
@@ -343,9 +411,9 @@ filter-controls {
         label {
             font-size: 0.75rem;
             font-weight: 600;
-            color: var(--text-muted);
+            color: var(--text-secondary);
             text-transform: uppercase;
-            letter-spacing: 0.05em;
+            letter-spacing: 0.1em;
             user-select: none;
         }
 
@@ -353,10 +421,10 @@ filter-controls {
             display: flex;
             width: 100%;
             gap: 2px;
-            background: var(--card-bg);
+            background: var(--code-bg);
             border: 1px solid var(--border);
-            border-radius: 6px;
-            padding: 2px;
+            border-radius: var(--radius-control);
+            padding: 3px;
 
             state {
                 flex: 1;
@@ -366,8 +434,8 @@ filter-controls {
                 padding: 0.35rem 0;
                 font-size: 0.8rem;
                 font-weight: 500;
-                border-radius: 4px;
-                color: var(--text-muted);
+                border-radius: 9px;
+                color: var(--text-secondary);
                 background: transparent;
                 cursor: pointer;
                 user-select: none;
@@ -387,8 +455,8 @@ filter-controls {
                 }
 
                 &[active] {
-                    background: var(--primary);
-                    color: var(--bg);
+                    background: var(--blue);
+                    color: var(--on-blue);
                     font-weight: 600;
                 }
             }
@@ -407,9 +475,9 @@ search-bar {
     input {
         flex: 1;
         padding: 0.75rem 1rem;
-        background: var(--card-bg);
+        background: var(--code-bg);
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius-control);
         color: var(--text);
         font-size: 1rem;
         font-family: inherit;
@@ -425,10 +493,10 @@ search-bar {
         align-items: center;
         gap: 0.5rem;
         padding: 0.5rem 1rem;
-        background: #7c3aed;
-        color: var(--text);
-        border: none;
-        border-radius: 6px;
+        background: transparent;
+        color: var(--primary);
+        border: 1px solid var(--blue);
+        border-radius: var(--radius-control);
         font-size: 0.875rem;
         font-weight: 600;
         font-family: inherit;
@@ -449,7 +517,8 @@ search-bar {
         }
 
         &:hover {
-            background: #6d28d9;
+            background: var(--blue);
+            color: var(--on-blue);
         }
     }
 }
@@ -466,7 +535,7 @@ projects-grid {
         display: block;
         background: var(--card-bg);
         border: 1px solid var(--border);
-        border-radius: 10px;
+        border-radius: var(--radius-card);
         padding: 0.8rem;
 
         @media (min-width: 1024px) {
@@ -496,8 +565,9 @@ projects-grid {
 
             h2 {
                 grid-area: title;
-                font-size: 1.25rem;
-                font-weight: 600;
+                font-family: var(--font-mono);
+                font-size: 1.125rem;
+                font-weight: 500;
                 color: var(--primary);
 
                 a {
@@ -508,7 +578,7 @@ projects-grid {
 
             p {
                 grid-area: desc;
-                color: var(--text-muted);
+                color: var(--text-secondary);
             }
 
             time {
@@ -526,7 +596,7 @@ projects-grid {
 
         &>section h3 {
             font-size: 0.9rem;
-            font-weight: 700;
+            font-weight: 600;
             text-transform: uppercase;
             letter-spacing: 0.05em;
             color: var(--text-muted);
@@ -583,6 +653,11 @@ info-group {
     gap: 1rem;
     margin-bottom: 1rem;
 
+    info-item {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
     info-item span {
         display: block;
     }
@@ -604,61 +679,27 @@ badges {
 
     badge {
         display: inline-block;
-        padding: 0.2rem 0.6rem;
+        padding: 0.0625rem 0.6rem;
         margin-right: 0.4rem;
+        font-family: var(--font-text);
         font-size: 0.75rem;
-        font-weight: 600;
-        text-transform: uppercase;
-        border-radius: 9999px;
+        font-weight: 500;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-pill);
+        color: var(--text-secondary);
 
-        &.private {
-            background: #3730a3;
-            color: #e0e7ff;
-        }
-
-        &.public {
-            background: #0284c7;
-            color: #f0f9ff;
-        }
-
-        &.tier {
-            background: #059669;
-            color: #ecfdf5;
-        }
-
+        &.tier,
         &.lifecycle {
-            background: #2563eb;
-            color: #eff6ff;
+            border-color: currentColor;
+            color: var(--primary);
         }
 
-        &.nomanifest {
-            background: #ea580c;
-            color: #fff7ed;
-        }
-
-        &.failed-checks {
-            background: #b91c1c;
-            color: #fef2f2;
-        }
-
-        &.fork {
-            background: #7c3aed;
-            color: #f5f3ff;
-        }
-
-        &.unclassified-fork {
-            background: #a16207;
-            color: #fefce8;
-        }
-
-        &.archived {
-            background: #475569;
-            color: var(--text);
-        }
-
+        &.nomanifest,
+        &.failed-checks,
+        &.unclassified-fork,
         &.disabled {
-            background: #dc2626;
-            color: #fef2f2;
+            border-color: currentColor;
+            color: var(--warning);
         }
     }
 }
@@ -670,7 +711,7 @@ table {
     width: 100%;
     font-size: 0.875rem;
     border: 1px solid var(--table-border);
-    font-family: monospace;
+    font-family: var(--font-mono);
 
     &.environments {
         grid-template-columns: 1fr auto auto auto auto auto;
@@ -769,8 +810,8 @@ table {
         grid-template-columns: 1fr;
         margin-bottom: 10px;
         background: var(--bg);
-        border-left: 4px solid var(--primary);
-        border-radius: 4px 0 0 4px;
+        border-left: 4px solid var(--blue);
+        border-radius: var(--radius-control) 0 0 var(--radius-control);
 
         @media (min-width: 1024px) {
             grid-template-columns: subgrid;
@@ -788,12 +829,12 @@ table {
     th {
         min-width: 0;
         padding: 0.75rem 1rem;
-        background: color-mix(in srgb, black 35%, var(--bg));
-        color: var(--text-muted);
+        background: var(--code-bg);
+        color: var(--text-secondary);
         font-weight: 600;
         font-size: 0.75rem;
         text-transform: uppercase;
-        letter-spacing: 0.05em;
+        letter-spacing: 0.08em;
         text-align: left;
         border-bottom: 2px solid var(--border);
         align-content: center;
@@ -825,27 +866,28 @@ table {
     a {
         display: inline-block;
         padding: 0.15rem 0.4rem;
-        background: color-mix(in srgb, var(--primary) 15%, var(--card-bg));
+        background: color-mix(in srgb, var(--blue) 15%, var(--card-bg));
         color: var(--primary);
-        border-radius: 4px;
-        font-family: monospace;
+        border-radius: var(--radius-pill);
+        font-family: var(--font-mono);
         text-decoration: none;
         white-space: nowrap;
         transition: background-color 0.2s ease, color 0.2s ease;
 
         &:hover {
-            background: var(--primary);
-            color: var(--bg);
+            background: var(--blue);
+            color: var(--on-blue);
         }
     }
 
     a.danger {
-        background: color-mix(in srgb, var(--danger) 15%, var(--card-bg));
+        background: var(--orange-tint);
+        box-shadow: inset 0 0 0 1px var(--orange-edge);
         color: var(--danger);
 
         &:hover {
-            background: var(--danger);
-            color: var(--text);
+            background: var(--orange);
+            color: var(--on-orange);
         }
     }
 }
@@ -862,40 +904,21 @@ tag-list {
 }
 
 tag {
-    padding: 0.15rem 0.5rem;
-    background: var(--border);
+    padding: 0.125rem 0.6rem;
+    background: color-mix(in srgb, var(--divider) 60%, var(--card-bg));
     color: var(--text);
-    border-radius: 4px;
+    border-radius: var(--radius-pill);
     font-size: 0.8rem;
-    font-family: monospace;
-
-    &.container {
-        background: #0d9488;
-        color: #f0fdfa;
-    }
-
-    &.dockerfile {
-        background: #03486b;
-        color: #f0f9ff;
-    }
-
-    &.ansible {
-        background: #e11d48;
-        color: #fff1f2;
-    }
-
-    &.legopfa {
-        background: #d97706;
-        color: #fffbeb;
-    }
+    font-family: var(--font-mono);
 
     &.current {
-        background: color-mix(in srgb, var(--warning) 15%, var(--card-bg));
+        background: var(--orange-tint);
+        box-shadow: inset 0 0 0 1px var(--orange-edge);
         color: var(--warning);
     }
 
     &.latest {
-        background: color-mix(in srgb, var(--success) 15%, var(--card-bg));
+        background: color-mix(in srgb, var(--blue) 15%, var(--card-bg));
         color: var(--success);
     }
 
@@ -908,30 +931,28 @@ tag {
 
     /* the most severe fixable vulnerability of a container image, as grype rates it */
     &.severity {
-        &.critical {
-            background: color-mix(in srgb, var(--danger) 20%, var(--card-bg));
+        &.critical,
+        &.high,
+        &.medium {
+            background: var(--orange-tint);
+            box-shadow: inset 0 0 0 1px var(--orange-edge);
             color: var(--danger);
         }
 
-        &.high {
-            background: color-mix(in srgb, #fb923c 18%, var(--card-bg));
-            color: #fb923c;
-        }
-
-        &.medium {
-            background: color-mix(in srgb, var(--warning) 15%, var(--card-bg));
-            color: var(--warning);
+        &.critical {
+            background: var(--orange);
+            color: var(--on-orange);
         }
 
         &.low,
         &.negligible,
         &.unknown {
-            background: var(--border);
-            color: var(--text-muted);
+            background: color-mix(in srgb, var(--divider) 60%, var(--card-bg));
+            color: var(--text-secondary);
         }
 
         &.clean {
-            background: color-mix(in srgb, var(--success) 15%, var(--card-bg));
+            background: color-mix(in srgb, var(--blue) 15%, var(--card-bg));
             color: var(--success);
         }
     }
@@ -944,9 +965,9 @@ image-details {
 
     summary {
         cursor: pointer;
-        font-family: monospace;
+        font-family: var(--font-mono);
         font-size: 0.875rem;
-        color: var(--text-muted);
+        color: var(--text-secondary);
     }
 }
 
@@ -966,9 +987,10 @@ image-row {
 error-box {
     display: block;
     padding: 1rem;
-    background: #7f1d1d;
-    color: #fecaca;
-    border-radius: 8px;
+    background: color-mix(in srgb, var(--orange) 12%, var(--card-bg));
+    border: 1px solid var(--orange);
+    color: var(--text);
+    border-radius: var(--radius-control);
 }
 
 /* Loading spinner */
@@ -999,7 +1021,7 @@ skeleton-row {
     display: block;
     height: 2.2rem;
     margin-bottom: 0.5rem;
-    border-radius: 6px;
+    border-radius: var(--radius-control);
     background: linear-gradient(90deg,
             var(--card-bg) 25%,
             color-mix(in srgb, var(--card-bg) 60%, var(--text-muted)) 50%,
@@ -1077,8 +1099,8 @@ tooltip {
         padding: 0.75rem;
         background: var(--bg);
         border: 1px solid var(--border);
-        border-radius: 8px;
-        box-shadow: 0 10px 15px -3px rgb(from black r g b / 50%);
+        border-radius: var(--radius-control);
+        box-shadow: var(--shadow);
         transition: opacity 0.2s ease, visibility 0.2s ease;
         color: var(--text);
         font-size: 0.8rem;
@@ -1087,14 +1109,14 @@ tooltip {
     }
 
     p {
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        font-family: var(--font-text);
         white-space: normal;
     }
 
     pre {
-        font-family: monospace;
+        font-family: var(--font-mono);
         font-size: 0.75rem;
-        color: var(--text-muted);
+        color: var(--text-secondary);
         white-space: pre-line;
         word-break: break-all;
     }
@@ -1137,11 +1159,12 @@ info {
 
 /* Analytics pages */
 section>h2 {
-    font-size: 0.9rem;
-    font-weight: 700;
+    font-family: var(--font-text);
+    font-size: 0.8125rem;
+    font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-muted);
+    letter-spacing: 0.15em;
+    color: var(--eyebrow);
     margin: 1rem 0 0.5rem;
 }
 
@@ -1150,19 +1173,19 @@ p.section-intro {
     padding: 0.875rem 1.25rem;
     background: var(--card-bg);
     border: 1px solid var(--border);
-    border-left: 3px solid var(--primary);
-    border-radius: 0 6px 6px 0;
-    color: var(--text-muted);
+    border-left: 3px solid var(--blue);
+    border-radius: 0 var(--radius-control) var(--radius-control) 0;
+    color: var(--text-secondary);
     font-size: 0.875rem;
     line-height: 1.65;
 
     code {
-        font-family: monospace;
+        font-family: var(--font-mono);
         font-size: 0.8125rem;
         padding: 0.05rem 0.35rem;
-        background: var(--bg);
+        background: var(--code-bg);
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: 6px;
         color: var(--primary);
     }
 
@@ -1185,7 +1208,7 @@ dialog {
     background: var(--card-bg);
     color: var(--text);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--radius-card);
     padding: 0;
     margin: auto;
     width: calc(100vw - 4rem);
@@ -1194,7 +1217,7 @@ dialog {
     max-height: none;
 
     &::backdrop {
-        background: rgb(0 0 0 / 60%);
+        background: var(--scrim);
     }
 
     header {
@@ -1204,7 +1227,7 @@ dialog {
         padding: 0.75rem 1rem;
         border-bottom: 1px solid var(--border);
         background: var(--bg);
-        border-radius: 8px 8px 0 0;
+        border-radius: var(--radius-card) var(--radius-card) 0 0;
     }
 
     h1 {
@@ -1230,13 +1253,14 @@ dialog {
         margin: 0;
         padding: 1rem;
         font-size: 0.8rem;
-        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-family: var(--font-mono);
         line-height: 1.4;
         overflow: auto;
         height: calc(100% - 3.2rem);
         box-sizing: border-box;
         color: var(--text);
-        background: var(--card-bg);
+        background: var(--code-bg);
+        border-radius: 0 0 var(--radius-card) var(--radius-card);
         white-space: pre-wrap;
         word-break: break-word;
     }
@@ -1252,7 +1276,7 @@ staleness-grid badge {
     }
 
     &.stale-stale {
-        color: #fb923c;
+        color: var(--warning);
     }
 
     &.stale-ancient {
@@ -1264,22 +1288,25 @@ compliance-grid,
 toolchains-grid {
     .coverage-bar {
         position: relative;
-        height: 1.25rem;
+        height: 1.5rem;
         min-width: 120px;
-        background: var(--bg);
-        border-radius: 4px;
+        background: linear-gradient(var(--border), var(--border)) bottom / 100% 4px no-repeat;
+        border-radius: var(--radius-pill);
         overflow: hidden;
 
         .coverage-fill {
-            height: 100%;
+            position: absolute;
+            left: 0;
+            bottom: 0;
+            height: 4px;
+            border-radius: var(--radius-pill);
             background: var(--fill-color, var(--primary));
-            opacity: 0.85;
             transition: width 0.3s ease;
         }
 
         span {
             position: absolute;
-            inset: 0;
+            inset: 0 0 4px;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -1296,37 +1323,37 @@ risk-grid {
         align-items: center;
         gap: 0.125rem;
         padding: 0.5rem;
-        border-radius: 6px;
+        border-radius: var(--radius-control);
         font-weight: 600;
+        /* the tint carries the weight; the figures stay in ink, since orange text loses contrast on an orange tint */
+        color: var(--text);
 
         &.critical {
-            background: color-mix(in srgb, var(--danger) 20%, var(--bg));
-            color: var(--danger);
+            background: color-mix(in srgb, var(--orange) 26%, var(--bg));
         }
 
         &.high {
-            background: color-mix(in srgb, #fb923c 18%, var(--bg));
-            color: #fb923c;
+            background: color-mix(in srgb, var(--orange) 16%, var(--bg));
         }
 
         &.medium {
-            background: color-mix(in srgb, var(--warning) 15%, var(--bg));
-            color: var(--warning);
+            background: color-mix(in srgb, var(--orange) 8%, var(--bg));
         }
 
         &.low {
-            background: color-mix(in srgb, var(--success) 12%, var(--bg));
-            color: var(--success);
+            background: color-mix(in srgb, var(--blue) 12%, var(--bg));
         }
 
         .risk-count {
+            font-family: var(--font-title);
             font-size: 1.1rem;
+            font-weight: 500;
         }
 
         .risk-detail {
             font-size: 0.7rem;
             font-weight: normal;
-            color: var(--text-muted);
+            color: var(--text-secondary);
         }
     }
 }
@@ -1338,7 +1365,7 @@ a.github {
     vertical-align: middle;
     margin-left: 0.25rem;
     padding: 0.2rem;
-    border-radius: 4px;
+    border-radius: var(--radius-pill);
     color: var(--text-muted);
 
     &::before {
@@ -1420,7 +1447,7 @@ risk-grid a.risk-link {
     display: block;
     padding: 0;
     background: none;
-    border-radius: 6px;
+    border-radius: var(--radius-control);
     white-space: normal;
 
     &:hover {
@@ -1429,7 +1456,7 @@ risk-grid a.risk-link {
     }
 
     &.selected {
-        box-shadow: 0 0 0 2px var(--primary);
+        box-shadow: 0 0 0 2px var(--blue);
     }
 }
 
@@ -1450,18 +1477,18 @@ p.rows-note {
 button.show-all {
     margin-top: 0.75rem;
     padding: 0.375rem 0.875rem;
-    border-radius: 6px;
+    border-radius: var(--radius-control);
     font-family: inherit;
     font-size: 0.875rem;
     font-weight: 600;
     color: var(--primary);
-    background: var(--card-bg);
-    border: 1px solid var(--border);
+    background: transparent;
+    border: 1px solid var(--blue);
     cursor: pointer;
 
     &:hover {
-        background: var(--surface-hover);
-        box-shadow: 0 4px 12px rgb(from black r g b / 30%);
+        background: var(--blue);
+        color: var(--on-blue);
     }
 }
 
@@ -1471,7 +1498,7 @@ coverage-repos {
     padding: 0.875rem 1.25rem;
     background: var(--card-bg);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: var(--radius-control);
 
     h3 {
         margin-bottom: 0.5rem;
@@ -1494,16 +1521,16 @@ coverage-repos {
 
     li>a:first-child {
         padding: 0.15rem 0.4rem;
-        background: color-mix(in srgb, var(--primary) 15%, var(--card-bg));
+        background: color-mix(in srgb, var(--blue) 15%, var(--card-bg));
         color: var(--primary);
-        border-radius: 4px;
-        font-family: monospace;
+        border-radius: var(--radius-pill);
+        font-family: var(--font-mono);
         font-size: 0.875rem;
         text-decoration: none;
 
         &:hover {
-            background: var(--primary);
-            color: var(--bg);
+            background: var(--blue);
+            color: var(--on-blue);
         }
     }
 }
@@ -1511,14 +1538,14 @@ coverage-repos {
 /* Dashboard */
 filter-controls {
     @media (max-width: 1023px) {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
         gap: 0.75rem;
     }
 
     filter-group {
         @media (max-width: 1023px) {
             grid-column: auto;
-            grid-template-columns: 1fr;
+            grid-template-columns: minmax(0, 1fr);
             gap: 0.25rem;
         }
 
@@ -1678,7 +1705,8 @@ projects-grid {
         }
 
         tag.dependency-vulns {
-            background: color-mix(in srgb, var(--danger) 20%, var(--card-bg));
+            background: var(--orange-tint);
+            box-shadow: inset 0 0 0 1px var(--orange-edge);
             color: var(--danger);
             cursor: help;
         }
@@ -1705,15 +1733,16 @@ steward-summary {
     padding: 0.8rem;
     background: var(--card-bg);
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: var(--radius-card);
 
     @media (min-width: 1024px) {
         padding: 1.5rem;
     }
 
     &>h2 {
+        font-family: var(--font-mono);
         font-size: 1.25rem;
-        font-weight: 600;
+        font-weight: 500;
         color: var(--primary);
 
         a {
@@ -1723,7 +1752,7 @@ steward-summary {
     }
 
     &>p {
-        color: var(--text-muted);
+        color: var(--text-secondary);
     }
 
     info-group {
@@ -1740,7 +1769,7 @@ steward-summary {
 
 main section h3 {
     font-size: 0.8rem;
-    font-weight: 700;
+    font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--text-muted);
@@ -1762,16 +1791,16 @@ repository-links {
 
 steward-compliance-grid>repository-links a {
     padding: 0.15rem 0.4rem;
-    background: color-mix(in srgb, var(--primary) 15%, var(--card-bg));
+    background: color-mix(in srgb, var(--blue) 15%, var(--card-bg));
     color: var(--primary);
-    border-radius: 4px;
-    font-family: monospace;
+    border-radius: var(--radius-pill);
+    font-family: var(--font-mono);
     font-size: 0.875rem;
     text-decoration: none;
 
     &:hover {
-        background: var(--primary);
-        color: var(--bg);
+        background: var(--blue);
+        color: var(--on-blue);
     }
 }
 
@@ -1828,18 +1857,19 @@ table {
 
 tag {
     &.pending {
-        background: color-mix(in srgb, var(--warning) 15%, var(--card-bg));
+        background: var(--orange-tint);
+        box-shadow: inset 0 0 0 1px var(--orange-edge);
         color: var(--warning);
     }
 
     &.assessed {
-        background: color-mix(in srgb, var(--success) 15%, var(--card-bg));
+        background: color-mix(in srgb, var(--blue) 15%, var(--card-bg));
         color: var(--success);
     }
 
     &.build-only {
-        background: color-mix(in srgb, var(--text-muted) 15%, var(--card-bg));
-        color: var(--text-muted);
+        background: color-mix(in srgb, var(--divider) 60%, var(--card-bg));
+        color: var(--text-secondary);
         cursor: help;
         white-space: nowrap;
     }
