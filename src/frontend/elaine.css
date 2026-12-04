@@ -447,43 +447,6 @@ table {
         grid-template-columns: auto auto auto auto auto 1fr;
     }
 
-    &.vulns-board {
-        grid-template-columns: 1fr auto auto auto auto auto;
-    }
-
-    &.outdated-board {
-        grid-template-columns: 1fr auto auto auto auto;
-    }
-
-    &.outdated-artifacts {
-        grid-template-columns: 1fr auto auto;
-    }
-
-    &.failures {
-        grid-template-columns: 1fr auto auto auto auto;
-    }
-
-    &.risk-matrix {
-        grid-template-columns: auto repeat(8, 1fr);
-
-        th {
-            text-align: center;
-        }
-    }
-
-    &.risk-repos {
-        grid-template-columns: 1fr auto auto auto auto auto auto auto;
-    }
-
-    &.images-board {
-        grid-template-columns: auto 1fr auto auto auto;
-    }
-
-    &.image-vulns {
-        grid-template-columns: auto 1fr 1fr auto auto;
-        margin-top: 0.5rem;
-    }
-
     thead {
         display: none;
 
@@ -984,48 +947,6 @@ toolchains-grid {
     }
 }
 
-risk-grid {
-    .risk-cell {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 0.125rem;
-        padding: 0.5rem;
-        border-radius: var(--radius-control);
-        font-weight: 600;
-        /* the tint carries the weight; the figures stay in ink, since orange text loses contrast on an orange tint */
-        color: var(--text);
-
-        &.critical {
-            background: color-mix(in srgb, var(--orange) 26%, var(--bg));
-        }
-
-        &.high {
-            background: color-mix(in srgb, var(--orange) 16%, var(--bg));
-        }
-
-        &.medium {
-            background: color-mix(in srgb, var(--orange) 8%, var(--bg));
-        }
-
-        &.low {
-            background: color-mix(in srgb, var(--blue) 12%, var(--bg));
-        }
-
-        .risk-count {
-            font-family: var(--font-title);
-            font-size: 1.1rem;
-            font-weight: 500;
-        }
-
-        .risk-detail {
-            font-size: 0.7rem;
-            font-weight: normal;
-            color: var(--text-secondary);
-        }
-    }
-}
-
 /* Security, governance and inventory */
 a.github {
     display: inline-flex;
@@ -1075,16 +996,6 @@ coverage-repos li {
     white-space: nowrap;
 }
 
-images-grid span.runner {
-    display: inline-block;
-    margin: 0 0.5rem 0.25rem 0;
-}
-
-/* the runners are links now, as wide as the image names */
-table.images-board {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto auto;
-}
-
 table.steward-emails {
     grid-template-columns: 1fr auto auto;
 }
@@ -1097,49 +1008,10 @@ table.end-of-life {
     table td.no-manifest {
         grid-column: span 3;
     }
-
-    table.risk-repos td.no-manifest {
-        grid-column: span 4;
-    }
-
-    table.failures td.no-manifest {
-        grid-column: span 1;
-    }
 }
 
 td.no-manifest badges {
     margin-top: 0;
-}
-
-risk-grid a.risk-link {
-    display: block;
-    padding: 0;
-    background: none;
-    border-radius: var(--radius-control);
-    white-space: normal;
-
-    &:hover {
-        background: none;
-        box-shadow: 0 0 0 2px var(--text-muted);
-    }
-
-    &.selected {
-        box-shadow: 0 0 0 2px var(--blue);
-    }
-}
-
-p.rows-note {
-    margin: 0 0 0.75rem;
-    font-size: 0.875rem;
-    color: var(--text-muted);
-
-    strong {
-        color: var(--text);
-    }
-
-    a {
-        color: var(--primary);
-    }
 }
 
 button.show-all {
@@ -1598,9 +1470,8 @@ active-filters {
     outline-offset: 2px;
 }
 
-/* the repositories: a table on a desktop, a list of stacked items below */
-table.repositories {
-    grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.8fr) minmax(0, 1.3fr) minmax(12rem, 1.6fr) minmax(5rem, auto) minmax(7rem, auto);
+/* the dashboard look of a table, shared by the listings of the other pages: no frame, a rule between the rows */
+table:is(.repositories, .listing) {
     border: 0;
     border-top: 1px solid var(--border);
     font-family: var(--font-text);
@@ -1620,10 +1491,6 @@ table.repositories {
         color: var(--text-muted);
         font-size: 0.6875rem;
         letter-spacing: 1.5px;
-
-        &:nth-child(n + 5) {
-            text-align: right;
-        }
     }
 
     td {
@@ -1660,43 +1527,17 @@ table.repositories {
         }
     }
 
-    .repository {
-        a.name {
-            font-family: var(--font-mono);
-            font-weight: 500;
-            overflow-wrap: anywhere;
-        }
+    a.name {
+        font-family: var(--font-mono);
+        font-weight: 500;
+        overflow-wrap: anywhere;
+    }
 
+    .repository {
         p {
             margin-top: 0.125rem;
             color: var(--text-muted);
             font-size: 0.8125rem;
-        }
-    }
-
-    .classification exception-pills {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.25rem;
-        margin-top: 0.375rem;
-    }
-
-    exception-pill {
-        padding: 0.0625rem 0.625rem;
-        border: 1px solid var(--border);
-        border-radius: var(--radius-pill);
-        color: var(--text-secondary);
-        font-size: 0.75rem;
-        white-space: nowrap;
-
-        &.attention {
-            border-color: var(--orange-text);
-            color: var(--orange-text);
-        }
-
-        &.fine {
-            border-color: var(--primary);
-            color: var(--primary);
         }
     }
 
@@ -1715,20 +1556,6 @@ table.repositories {
 
         &.unknown {
             color: var(--text-muted);
-        }
-    }
-
-    .vulnerabilities {
-        display: grid;
-        grid-template-columns: minmax(2.25rem, auto) minmax(0, 140px);
-        align-items: center;
-        column-gap: 0.625rem;
-        justify-content: start;
-
-        small {
-            grid-column: 1 / -1;
-            color: var(--text-muted);
-            font-size: 0.75rem;
         }
     }
 
@@ -1751,6 +1578,46 @@ table.repositories {
         min-width: 6px;
     }
 
+    .cell-label {
+        display: none;
+    }
+
+    @media (min-width: 1024px) {
+        tbody tr:hover td {
+            background: var(--surface-hover);
+        }
+    }
+}
+
+/* the repositories: a table on a desktop, a list of stacked items below */
+table.repositories {
+    grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.8fr) minmax(0, 1.3fr) minmax(12rem, 1.6fr) minmax(5rem, auto) minmax(7rem, auto);
+
+    th:nth-child(n + 5) {
+        text-align: right;
+    }
+
+    .classification exception-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem;
+        margin-top: 0.375rem;
+    }
+
+    .vulnerabilities {
+        display: grid;
+        grid-template-columns: minmax(2.25rem, auto) minmax(0, 140px);
+        align-items: center;
+        column-gap: 0.625rem;
+        justify-content: start;
+
+        small {
+            grid-column: 1 / -1;
+            color: var(--text-muted);
+            font-size: 0.75rem;
+        }
+    }
+
     .outdated,
     .pushed {
         text-align: right;
@@ -1760,19 +1627,9 @@ table.repositories {
         white-space: nowrap;
     }
 
-    .cell-label {
-        display: none;
-    }
-
     error-box {
         grid-column: 1 / -1;
         margin-top: 1rem;
-    }
-
-    @media (min-width: 1024px) {
-        tbody tr:hover td {
-            background: var(--surface-hover);
-        }
     }
 
     @media (max-width: 1023px) {
@@ -1862,6 +1719,408 @@ table.repositories {
             font-size: 0.75rem;
         }
     }
+}
+
+exception-pill {
+    padding: 0.0625rem 0.625rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+    white-space: nowrap;
+
+    &.attention {
+        border-color: var(--orange-text);
+        color: var(--orange-text);
+    }
+
+    &.fine {
+        border-color: var(--primary);
+        color: var(--primary);
+    }
+}
+
+/* the listings of the security and repository pages: a real table, its columns as wide as their content */
+table.listing {
+    display: table;
+    border-collapse: collapse;
+
+    thead {
+        display: table-header-group;
+    }
+
+    tbody {
+        display: table-row-group;
+    }
+
+    tr {
+        display: table-row;
+        margin: 0;
+        background: none;
+        border-left: 0;
+        border-radius: 0;
+    }
+
+    th,
+    td {
+        display: table-cell;
+        vertical-align: baseline;
+    }
+
+    th {
+        vertical-align: bottom;
+        white-space: nowrap;
+    }
+
+    .number {
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    .code {
+        font-family: var(--font-mono);
+        font-size: 0.8125rem;
+    }
+
+    .strong {
+        color: var(--text);
+        font-weight: 500;
+    }
+
+    .fixed {
+        color: var(--primary);
+    }
+
+    .figure {
+        color: var(--text-secondary);
+
+        &.found {
+            color: var(--orange-text);
+        }
+
+        &.none {
+            color: var(--primary);
+        }
+
+        &.unknown {
+            color: var(--text-muted);
+        }
+    }
+
+    a.advisory {
+        color: var(--orange-text);
+        font-family: var(--font-mono);
+    }
+
+    tag {
+        white-space: nowrap;
+    }
+
+    repository-links {
+        gap: 0.125rem 1rem;
+    }
+
+    /* below a desktop width, each row is an item: the first cell on its own line, the others after it */
+    &.stacks {
+        @media (max-width: 1023px) {
+            display: block;
+
+            thead {
+                display: none;
+            }
+
+            tbody {
+                display: block;
+            }
+
+            tr {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: baseline;
+                gap: 0.375rem 1.25rem;
+                padding: 0.875rem 0;
+            }
+
+            td {
+                display: block;
+                padding: 0;
+                text-align: left;
+            }
+
+            td:first-child {
+                flex-basis: 100%;
+            }
+
+            .cell-label {
+                display: inline;
+                margin-left: 0.375rem;
+                color: var(--text-muted);
+                font-size: 0.75rem;
+            }
+
+            vulnerability-bar {
+                display: none;
+            }
+        }
+    }
+}
+
+/* the ranking of the security page: the shipped vulnerabilities as a number and a thin bar */
+table.ranking {
+    vulnerability-bar span {
+        width: calc(var(--step) * 25%);
+    }
+
+    figure-bar {
+        display: grid;
+        grid-template-columns: minmax(2.5rem, auto) minmax(6rem, 1fr);
+        align-items: center;
+        column-gap: 0.625rem;
+        min-width: 12rem;
+    }
+
+    td:first-child {
+        width: 30%;
+    }
+
+    @media (max-width: 1023px) {
+        figure-bar {
+            display: inline;
+            min-width: 0;
+        }
+
+        td:first-child {
+            width: auto;
+        }
+    }
+}
+
+/* the heading of a section in the language of the dashboard: a title, and the one or two sentences that introduce it */
+section-title {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    margin: 0 0 0.75rem;
+    scroll-margin-top: 8rem;
+
+    h2 {
+        font-size: 1.375rem;
+        line-height: 1.25;
+
+        .figures {
+            font-family: var(--font-text);
+            font-size: 0.9375rem;
+            font-weight: 400;
+            color: var(--text-muted);
+        }
+
+        a {
+            margin-left: 0.5rem;
+            font-family: var(--font-text);
+            font-size: 0.875rem;
+            font-weight: 400;
+            color: var(--primary);
+            text-decoration: none;
+            white-space: nowrap;
+
+            &:hover {
+                text-decoration: underline;
+            }
+        }
+    }
+
+    p {
+        max-width: 760px;
+        font-size: 0.875rem;
+        color: var(--text-secondary);
+    }
+}
+
+* + section-title {
+    margin-top: 2.5rem;
+}
+
+page-title p:not(.eyebrow) {
+    max-width: 760px;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+}
+
+/* the security page: tiers by exposures, every cell a button that lists its repositories in the ranking */
+risk-matrix {
+    display: block;
+    overflow-x: auto;
+    padding: 4px;
+    margin: 0 -4px;
+
+    [role="table"] {
+        display: grid;
+        grid-template-columns: 5.5rem repeat(8, minmax(0, 1fr)) 6rem;
+        gap: 6px;
+        min-width: 900px;
+
+        @media (max-width: 640px) {
+            grid-template-columns: 4.5rem repeat(8, minmax(0, 1fr)) 6rem;
+            min-width: 860px;
+        }
+    }
+
+    [role="row"] {
+        display: contents;
+    }
+
+    [role="columnheader"],
+    [role="rowheader"] {
+        display: flex;
+        align-items: center;
+        padding: 0.625rem 0.75rem;
+        font-size: 0.6875rem;
+        font-weight: 500;
+        letter-spacing: 1.5px;
+        text-transform: uppercase;
+        color: var(--text-muted);
+    }
+
+    [role="rowheader"] {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        background: var(--bg);
+    }
+
+    [role="cell"] {
+        display: flex;
+        min-height: 72px;
+        border-radius: var(--radius-control);
+
+        &.empty {
+            background: rgb(127 127 127 / 7%);
+        }
+    }
+
+    button,
+    .total {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        justify-content: center;
+        gap: 2px;
+        padding: 0.625rem 0.75rem;
+        border-radius: var(--radius-control);
+        text-align: left;
+    }
+
+    button {
+        background: transparent;
+        border: 1px solid transparent;
+        color: var(--text);
+        font: inherit;
+        cursor: pointer;
+
+        &:hover {
+            outline: 2px solid var(--text-muted);
+            outline-offset: 3px;
+        }
+
+        &[aria-pressed="true"] {
+            outline: 2px solid var(--ink);
+            outline-offset: 3px;
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--primary);
+            outline-offset: 3px;
+        }
+    }
+
+    strong {
+        font-family: var(--font-title);
+        font-size: 1.5rem;
+        font-weight: 500;
+        line-height: 1.2;
+    }
+
+    small {
+        font-family: var(--font-mono);
+        font-size: 0.6875rem;
+        color: var(--text-secondary);
+        white-space: nowrap;
+    }
+
+    .neutral button {
+        background: var(--card-bg);
+        border-color: var(--divider);
+    }
+
+    .outlined button {
+        border-color: var(--orange);
+
+        strong {
+            color: var(--orange-text);
+        }
+    }
+
+    .filled button {
+        background: var(--orange);
+        color: var(--on-orange);
+
+        small {
+            color: var(--on-orange);
+        }
+    }
+
+    .total {
+        strong {
+            color: var(--text-secondary);
+        }
+
+        small {
+            color: var(--text-muted);
+        }
+    }
+}
+
+risk-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    margin: 1rem 0 2.5rem;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+
+    .mark {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        margin-right: 0.375rem;
+        border-radius: 3px;
+
+        &.filled {
+            background: var(--orange);
+        }
+
+        &.outlined {
+            border: 1px solid var(--orange);
+        }
+
+        &.neutral {
+            background: var(--card-bg);
+            border: 1px solid var(--divider);
+        }
+    }
+
+    a {
+        color: var(--primary);
+        text-decoration: none;
+
+        &:hover {
+            text-decoration: underline;
+        }
+    }
+}
+
+risk-legend + section-title {
+    margin-top: 0;
 }
 
 /* on a phone the filters are a sheet over the page: one row per group, the open group lists its choices */

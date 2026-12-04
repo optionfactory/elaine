@@ -187,6 +187,25 @@ function setupNavSpy() {
     sections.forEach(s => s && spy.observe(s));
 }
 
+/// Hides the rows of the table in `selector` past the first `count` behind a "show all" button; a table in a
+/// scroll-box counts, the tables nested deeper (the details of an image) do not.
+function showFirstRows(selector, count = 50) {
+    const grid = document.querySelector(selector);
+    const rows = [...grid.querySelectorAll(':scope > table > tbody > tr, :scope > scroll-box > table > tbody > tr')];
+    if (rows.length <= count) return;
+    rows.slice(count).forEach(tr => tr.hidden = true);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'show-all';
+    button.textContent = `Show all ${rows.length}`;
+    button.addEventListener('click', () => {
+        rows.forEach(tr => tr.hidden = false);
+        button.remove();
+    });
+    const table = rows[0].closest('table');
+    (table.parentElement.closest('scroll-box') ?? table).after(button);
+}
+
 /// The page of a repository, and of a steward as their manifests write them.
 const repositoryHref = name => `repository.html#${encodeURIComponent(name)}`;
 const stewardHref = steward => `steward.html#${encodeURIComponent(steward)}`;
@@ -207,4 +226,4 @@ function exactTime(iso) {
     return iso ? new Date(iso).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '';
 }
 
-export { Spinner, InfiniteScroller, authenticate, projects, Dialog, setupNavSpy, repositoryHref, stewardHref, relativeTime, exactTime }
+export { Spinner, InfiniteScroller, authenticate, projects, Dialog, setupNavSpy, showFirstRows, repositoryHref, stewardHref, relativeTime, exactTime }

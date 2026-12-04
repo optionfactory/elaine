@@ -43,38 +43,34 @@
 
     <main>
     <section id="risk">
-        <h2>Tier &times; exposure matrix</h2>
-        <p class="section-intro">
-            Live repositories classified by operational criticality (tier) and network exposure (most permissive
-            ingress across their environments). The top-left corner, high tier on the open internet, is where
-            a vulnerability has the highest chance of turning into an incident, so it deserves attention first.
-            Cell intensity reflects the combined tier &times; exposure weight. Select a cell to list its repositories
-            in the ranking below; repositories without a manifest count as tier4 with unknown exposure. Unclassified
-            forks (live forks without a manifest) are left out of both: elaine does not scan their dependencies.
-        </p>
+        <page-title>
+            <p class="eyebrow">Security · Risk matrix</p>
+            <h2 id="headline"></h2>
+            <p>
+                Live repositories by tier and by the widest ingress of their environments; without a manifest, a
+                repository counts as tier 4 with unknown exposure. Each cell counts repositories, with their shipped
+                vulnerabilities under the number: select one to list its repositories below.
+            </p>
+        </page-title>
 
-        <risk-grid>
+        <risk-matrix>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-        </risk-grid>
+        </risk-matrix>
+        <risk-legend></risk-legend>
 
-        <h2 id="highest-risk">Highest risk repositories</h2>
-        <p class="section-intro">
-            Ranked by tier &times; exposure score, then by known vulnerabilities in what the repository ships and by
-            outdated dependencies as tie-breakers.
-            Image vulns are the fixable high and critical vulnerabilities of the container images the repository runs:
-            shown next to the ranking, not part of it.
-        </p>
+        <section-title id="highest-risk">
+            <h2 id="ranking-heading">All repositories</h2>
+            <p>
+                Ranked by tier and exposure, then by shipped vulnerabilities and outdated dependencies. In images
+                counts the fixable high and critical vulnerabilities of the container images a repository runs: shown,
+                not ranked.
+            </p>
+        </section-title>
 
         <risk-repos-grid>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
@@ -84,18 +80,16 @@
     </section>
 
     <section id="failures">
-        <h2>Scanner failures</h2>
-        <p class="section-intro">
-            Repositories where a scanner could not complete (e.g. OSV unreachable, <code>npm</code>/<code>cargo</code>/<code>mvn</code>/<code>go</code>
-            not available or failing, unparseable lockfiles). Their vulnerability and outdated-dependency counts are
-            <em>unknown</em>, not zero: treat these numbers as missing until the check succeeds again.
-        </p>
+        <section-title>
+            <h2>Scanner failures</h2>
+            <p>
+                Repositories where a scanner could not finish: a tool missing or failing, a lockfile it cannot parse,
+                OSV unreachable. Their vulnerabilities and outdated dependencies are unknown, not zero, until the check
+                succeeds again.
+            </p>
+        </section-title>
 
         <failures-grid>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
@@ -103,21 +97,16 @@
     </section>
 
     <section id="vulns">
-        <h2>Known vulnerabilities</h2>
-        <p class="section-intro">
-            Live repositories with known vulnerabilities, sorted by those in what they ship. The same advisory often
-            hits many repositories at once, so fixing a shared dependency once can clear multiple rows.
-            Build and test only are the vulnerabilities of dependencies that never ship: Maven test scope, npm dev
-            packages, Cargo dev and build dependencies and proc macros, Go modules only tests compile. They count
-            neither in the matrix nor in the ranking above.
-        </p>
+        <section-title>
+            <h2>Known vulnerabilities</h2>
+            <p>
+                Live repositories with known vulnerabilities, the most shipped first; fixing one shared dependency
+                often clears several rows. Build and test only are the dependencies that never ship: they count
+                neither in the matrix nor in the ranking.
+            </p>
+        </section-title>
 
         <vulns-grid>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
@@ -125,49 +114,42 @@
     </section>
 
     <section id="images">
-        <h2>Container images</h2>
-        <p class="section-intro">
-            The images live repositories run, from their pinch configurations and Ansible playbooks, the most serious
-            first. Each image is scanned once from the SBOM its registry publishes (it is not pulled), and only the
-            vulnerabilities that already have a fix are listed: a newer image, or moving the repositories to its newer
-            tag, removes them.
-            They are kept apart from the vulnerabilities above, which are the dependencies' own.
-        </p>
+        <section-title>
+            <h2>Container images</h2>
+            <p>
+                The images live repositories run, from their pinch configurations and Ansible playbooks, the most
+                serious first. Each is scanned from the SBOM its registry publishes, without pulling it, and only the
+                vulnerabilities that already have a fix are listed: a newer image, or a newer tag, removes them.
+            </p>
+        </section-title>
 
         <images-grid>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
         </images-grid>
     </section>
 
     <section id="outdated">
-        <h2>Outdated dependencies</h2>
-        <p class="section-intro">
-            Live repositories by number of outdated dependencies, plus the artifacts that are stale across the
-            organization: an artifact lagging in many repositories is usually worth a coordinated upgrade.
-        </p>
+        <section-title>
+            <h2>Outdated dependencies</h2>
+            <p>Live repositories by number of outdated dependencies.</p>
+        </section-title>
 
         <outdated-grid>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
         </outdated-grid>
 
-        <h2>Artifacts stale across the organization</h2>
-        <p class="section-intro">
-            The same dependency aggregated across all live repositories, sorted by how many repositories
-            it lags in. Entries near the top affect many projects at once and are usually worth a
-            coordinated upgrade; multiple versions in the <em>Latest</em> column mean the repositories
-            are pinned to different majors.
-        </p>
+        <section-title>
+            <h2>Artifacts stale across the organization</h2>
+            <p>
+                The same dependency across all live repositories, by how many it lags in: the top rows are worth a
+                coordinated upgrade. Several versions under Latest mean the repositories are pinned to different majors.
+            </p>
+        </section-title>
 
         <artifacts-grid>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
@@ -175,52 +157,126 @@
     </section>
     </main>
 
-    <template id="failures-template">
-        <p data-tpl-if="self.length == 0">All applicable checks passed.</p>
-        <table class="failures" data-tpl-if="self.length > 0">
+    <template id="headline-template">{{ self }}</template>
+
+    <template id="risk-template">
+        <div role="table" aria-label="Live repositories by tier and exposure">
+            <div role="row">
+                <span role="columnheader" class="corner"></span>
+                <span role="columnheader" data-tpl-each="exposures" data-tpl-var="e" data-tpl-title="e.title">{{ e.label }}</span>
+                <span role="columnheader">Total</span>
+            </div>
+            <div role="row" data-tpl-each="rows" data-tpl-var="row">
+                <span role="rowheader">{{ row.label }}</span>
+                <span role="cell" data-tpl-each="row.cells" data-tpl-var="cell" data-tpl-class="cell.mark">
+                    <button type="button" data-tpl-if="cell.repos > 0" data-tpl-data-cell="cell.key" data-tpl-aria-label="cell.label" aria-pressed="false">
+                        <strong>{{ cell.repos }}</strong>
+                        <small>{{ cell.vulns_text }}</small>
+                    </button>
+                </span>
+                <span role="cell" class="total">
+                    <strong>{{ row.repos }}</strong>
+                    <small>{{ row.vulns_text }}</small>
+                </span>
+            </div>
+        </div>
+    </template>
+
+    <template id="legend-template">
+        <span><span class="mark filled" aria-hidden="true"></span>Look first: tier 1 or 2, reachable from outside</span>
+        <span><span class="mark outlined" aria-hidden="true"></span>Has vulnerabilities, lower tier or exposure</span>
+        <span><span class="mark neutral" aria-hidden="true"></span>Repositories, no vulnerabilities</span>
+        <span data-tpl-if="forks">Left out: {{ forks }}, whose dependencies are not scanned. <a href="index.html?manifest=unclassified-fork">List them</a></span>
+    </template>
+
+    <template id="ranking-heading-template">
+        {{ title }} <span class="figures">· {{ summary }}</span>
+        <a data-tpl-if="narrowed" href="#highest-risk">Show all</a>
+    </template>
+
+    <template id="risk-repos-template">
+        <table class="listing stacks ranking">
             <thead>
                 <tr>
-                    <th>Repository</th>
-                    <th>Scanner</th>
-                    <th>Failed checks</th>
-                    <th>Tier</th>
-                    <th>Log</th>
+                    <th scope="col">Repository</th>
+                    <th scope="col" data-tpl-if="!narrowed">Tier</th>
+                    <th scope="col" data-tpl-if="!narrowed">Exposure</th>
+                    <th scope="col" data-tpl-if="!narrowed">Type</th>
+                    <th scope="col">Lifecycle</th>
+                    <th scope="col" title="Known vulnerabilities in what the repository ships">Shipped vulnerabilities</th>
+                    <th scope="col" class="number" title="Fixable high and critical vulnerabilities of the container images the repository runs">In images</th>
+                    <th scope="col" class="number">Outdated</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr data-tpl-each="rows" data-tpl-var="r" data-tpl-data-shipped="r.vulns">
+                    <td class="repository"><a class="name" data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></td>
+                    <td colspan="4" data-tpl-if="!narrowed && !r.manifest"><exception-pill class="attention" title="Counted as tier 4 with unknown exposure">No manifest</exception-pill></td>
+                    <td data-tpl-if="narrowed && !r.manifest"><exception-pill class="attention" title="Counted as tier 4 with unknown exposure">No manifest</exception-pill></td>
+                    <td data-tpl-if="!narrowed && r.manifest">{{ r.tier_text }}</td>
+                    <td data-tpl-if="!narrowed && r.manifest">{{ r.exposure_text }}</td>
+                    <td data-tpl-if="!narrowed && r.manifest">{{ r.type ?? 'unspecified' }}</td>
+                    <td data-tpl-if="r.manifest">{{ r.lifecycle ?? 'unspecified' }}</td>
+                    <td class="vulnerabilities">
+                        <figure-bar>
+                            <span class="figure" data-tpl-class-append="r.vulns_kind">{{ r.vulns }}</span>
+                            <vulnerability-bar aria-hidden="true"><span data-tpl-style="`--step: {r.vulns_step}`"></span></vulnerability-bar>
+                            <span class="cell-label">shipped</span>
+                        </figure-bar>
+                    </td>
+                    <td class="number"><span class="figure">{{ r.image_vulns }}</span><span class="cell-label">in images</span></td>
+                    <td class="number"><span class="figure">{{ r.outdated }}</span><span class="cell-label">outdated</span></td>
+                </tr>
+            </tbody>
+        </table>
+    </template>
+
+    <template id="failures-template">
+        <p class="nothing" data-tpl-if="self.length == 0">All applicable checks passed.</p>
+        <table class="listing stacks" data-tpl-if="self.length > 0">
+            <thead>
+                <tr>
+                    <th scope="col">Repository</th>
+                    <th scope="col">Scanner</th>
+                    <th scope="col">Failed checks</th>
+                    <th scope="col">Tier</th>
+                    <th scope="col" class="number">Log</th>
                 </tr>
             </thead>
             <tbody>
                 <tr data-tpl-each="self" data-tpl-var="r">
-                    <td><span class="repo-link"><a data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></span></td>
-                    <td>{{ r.scanner }}</td>
-                    <td>{{ r.checks.join(', ') }}</td>
-                    <td class="no-manifest" data-tpl-if="r.unclassified_fork"><badges><badge class="unclassified-fork">unclassified fork</badge></badges></td>
-                    <td class="no-manifest" data-tpl-if="!r.manifest && !r.unclassified_fork"><badges><badge class="nomanifest">no manifest</badge></badges></td>
-                    <td data-tpl-if="r.manifest">{{ r.tier ?? 'unspecified' }}</td>
-                    <td><a data-tpl-href="`#log/{r.name}/{r.scanner}`">logs</a></td>
+                    <td class="repository"><a class="name" data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></td>
+                    <td class="code">{{ r.scanner }}</td>
+                    <td class="code">{{ r.checks.join(', ') }}</td>
+                    <td data-tpl-if="r.unclassified_fork"><exception-pill class="attention">Unclassified fork</exception-pill></td>
+                    <td data-tpl-if="!r.manifest && !r.unclassified_fork"><exception-pill class="attention">No manifest</exception-pill></td>
+                    <td data-tpl-if="r.manifest">{{ r.tier_text }}</td>
+                    <td class="number"><a data-tpl-href="`#log/{r.name}/{r.scanner}`">logs</a></td>
                 </tr>
             </tbody>
         </table>
     </template>
 
     <template id="vulns-template">
-        <table class="vulns-board">
+        <table class="listing stacks">
             <thead>
                 <tr>
-                    <th>Repository</th>
-                    <th>Shipped</th>
-                    <th>Build and test only</th>
-                    <th>Type</th>
-                    <th>Tier</th>
-                    <th>Lifecycle</th>
+                    <th scope="col">Repository</th>
+                    <th scope="col" class="number">Shipped</th>
+                    <th scope="col" class="number" title="Maven test scope, npm dev packages, Cargo dev and build dependencies and proc macros, Go modules only tests compile">Build and test only</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Tier</th>
+                    <th scope="col">Lifecycle</th>
                 </tr>
             </thead>
             <tbody>
                 <tr data-tpl-each="self" data-tpl-var="r">
-                    <td><span class="repo-link"><a data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></span></td>
-                    <td>{{ r.vulns }}</td>
-                    <td class="build-only">{{ r.build_only }}</td>
-                    <td class="no-manifest" data-tpl-if="!r.manifest"><badges><badge class="nomanifest">no manifest</badge></badges></td>
+                    <td class="repository"><a class="name" data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></td>
+                    <td class="number"><span class="figure found">{{ r.vulns }}</span><span class="cell-label">shipped</span></td>
+                    <td class="number"><span class="figure unknown">{{ r.build_only }}</span><span class="cell-label">build and test only</span></td>
+                    <td colspan="3" data-tpl-if="!r.manifest"><exception-pill class="attention">No manifest</exception-pill></td>
                     <td data-tpl-if="r.manifest">{{ r.type ?? 'unspecified' }}</td>
-                    <td data-tpl-if="r.manifest">{{ r.tier ?? 'unspecified' }}</td>
+                    <td data-tpl-if="r.manifest">{{ r.tier_text }}</td>
                     <td data-tpl-if="r.manifest">{{ r.lifecycle ?? 'unspecified' }}</td>
                 </tr>
             </tbody>
@@ -228,24 +284,26 @@
     </template>
 
     <template id="images-template">
-        <table class="images-board">
+        <table class="listing stacks">
             <thead>
                 <tr>
-                    <th>Image</th>
-                    <th>Run by</th>
-                    <th>Fixable</th>
-                    <th>High and critical</th>
-                    <th>Scan</th>
+                    <th scope="col">Image</th>
+                    <th scope="col">Run by</th>
+                    <th scope="col" class="number">Fixable</th>
+                    <th scope="col" class="number">High and critical</th>
+                    <th scope="col">Scan</th>
                 </tr>
             </thead>
             <tbody>
                 <tr data-tpl-each="self" data-tpl-var="i">
-                    <td><strong>{{ i.image }}</strong></td>
+                    <td class="code strong">{{ i.image }}</td>
                     <td>
-                        <span class="runner" data-tpl-each="i.repos" data-tpl-var="r"><a data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></span>
+                        <repository-links>
+                            <span class="runner" data-tpl-each="i.repos" data-tpl-var="r"><a class="name" data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></span>
+                        </repository-links>
                     </td>
-                    <td>{{ i.fixable }}</td>
-                    <td>{{ i.serious }}</td>
+                    <td class="number"><span class="figure">{{ i.fixable }}</span><span class="cell-label">fixable</span></td>
+                    <td class="number"><span class="figure">{{ i.serious }}</span><span class="cell-label">high and critical</span></td>
                     <td>
                         <tag data-tpl-if="i.status == 'vulnerable'" data-tpl-class-append="`severity {i.highest}`">up to {{ i.highest }}</tag>
                         <tag data-tpl-if="i.status == 'clean'" class="severity clean">clean</tag>
@@ -259,25 +317,23 @@
         <image-details>
             <details data-tpl-each="self" data-tpl-var="i" data-tpl-when="i.fixable > 0">
                 <summary>{{ i.image }}: {{ i.fixable }} fixable</summary>
-                <table class="image-vulns">
+                <table class="listing stacks">
                     <thead>
                         <tr>
-                            <th>Package</th>
-                            <th>Installed</th>
-                            <th>Fixed in</th>
-                            <th>Severity</th>
-                            <th>Advisory</th>
+                            <th scope="col">Package</th>
+                            <th scope="col">Installed</th>
+                            <th scope="col">Fixed in</th>
+                            <th scope="col">Severity</th>
+                            <th scope="col">Advisory</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr data-tpl-each="i.vulnerabilities" data-tpl-var="v">
-                            <td><strong>{{ v.package }}</strong></td>
-                            <td>{{ v.version }}</td>
-                            <td>{{ v.fixed_in }}</td>
+                            <td class="code strong">{{ v.package }}</td>
+                            <td class="code">{{ v.version }}</td>
+                            <td class="code fixed">{{ v.fixed_in }}</td>
                             <td><tag data-tpl-class-append="`severity {v.severity}`">{{ v.severity }}</tag></td>
-                            <td>
-                                <a class="danger" data-tpl-href="`https://osv.dev/vulnerability/{v.vuln_id}`" target="_blank" rel="noopener noreferrer">{{ v.vuln_id }}</a>
-                            </td>
+                            <td><a class="advisory" data-tpl-href="`https://osv.dev/vulnerability/{v.vuln_id}`" target="_blank" rel="noopener noreferrer">{{ v.vuln_id }}</a></td>
                         </tr>
                     </tbody>
                 </table>
@@ -286,23 +342,23 @@
     </template>
 
     <template id="outdated-template">
-        <table class="outdated-board">
+        <table class="listing stacks">
             <thead>
                 <tr>
-                    <th>Repository</th>
-                    <th>Outdated deps</th>
-                    <th>Type</th>
-                    <th>Tier</th>
-                    <th>Lifecycle</th>
+                    <th scope="col">Repository</th>
+                    <th scope="col" class="number">Outdated</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Tier</th>
+                    <th scope="col">Lifecycle</th>
                 </tr>
             </thead>
             <tbody>
                 <tr data-tpl-each="self" data-tpl-var="r">
-                    <td><span class="repo-link"><a data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></span></td>
-                    <td>{{ r.outdated }}</td>
-                    <td class="no-manifest" data-tpl-if="!r.manifest"><badges><badge class="nomanifest">no manifest</badge></badges></td>
+                    <td class="repository"><a class="name" data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></td>
+                    <td class="number"><span class="figure">{{ r.outdated }}</span><span class="cell-label">outdated</span></td>
+                    <td colspan="3" data-tpl-if="!r.manifest"><exception-pill class="attention">No manifest</exception-pill></td>
                     <td data-tpl-if="r.manifest">{{ r.type ?? 'unspecified' }}</td>
-                    <td data-tpl-if="r.manifest">{{ r.tier ?? 'unspecified' }}</td>
+                    <td data-tpl-if="r.manifest">{{ r.tier_text }}</td>
                     <td data-tpl-if="r.manifest">{{ r.lifecycle ?? 'unspecified' }}</td>
                 </tr>
             </tbody>
@@ -310,84 +366,19 @@
     </template>
 
     <template id="artifacts-template">
-        <table class="outdated-artifacts">
+        <table class="listing stacks">
             <thead>
                 <tr>
-                    <th>Artifact</th>
-                    <th>Repos affected</th>
-                    <th>Latest</th>
+                    <th scope="col">Artifact</th>
+                    <th scope="col" class="number">Repositories</th>
+                    <th scope="col">Latest</th>
                 </tr>
             </thead>
             <tbody>
                 <tr data-tpl-each="self" data-tpl-var="a">
-                    <td><strong>{{ a.artifact }}</strong></td>
-                    <td>{{ a.repos }}</td>
-                    <td>{{ a.latest }}</td>
-                </tr>
-            </tbody>
-        </table>
-    </template>
-
-    <template id="risk-template">
-        <table class="risk-matrix">
-            <thead>
-                <tr>
-                    <th></th>
-                    <th data-tpl-each="exposures">{{ self }}</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr data-tpl-each="rows" data-tpl-var="row">
-                    <th>{{ row.tier }}</th>
-                    <td data-tpl-each="row.cells" data-tpl-var="cell">
-                        <a class="risk-link" data-tpl-if="cell.repos > 0" data-tpl-href="cell.href" data-tpl-title="cell.title">
-                            <div class="risk-cell" data-tpl-class-append="cell.level">
-                                <span class="risk-count">{{ cell.repos }}</span>
-                                <span class="risk-detail"> {{ cell.vulns }} vulns</span>
-                            </div>
-                        </a>
-                        <div class="risk-cell" data-tpl-if="cell.repos == 0" data-tpl-class-append="cell.level">
-                            <span class="risk-count">0</span>
-                            <span class="risk-detail"> {{ cell.vulns }} vulns</span>
-                        </div>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
-        <p class="rows-note" data-tpl-if="unclassified_forks > 0">
-            Left out: {{ unclassified_forks }} unclassified fork{{ unclassified_forks > 1 ? 's' : '' }}, whose dependencies are not scanned.
-            <a href="index.html?manifest=unclassified-fork">List them</a>
-        </p>
-    </template>
-
-    <template id="risk-repos-template">
-        <p class="rows-note" data-tpl-if="filter">
-            Showing <strong>{{ filter }}</strong>: {{ rows.length }} repositories. <a href="#highest-risk">Show all</a>
-        </p>
-        <table class="risk-repos">
-            <thead>
-                <tr>
-                    <th>Repository</th>
-                    <th>Tier</th>
-                    <th>Exposure</th>
-                    <th>Type</th>
-                    <th>Lifecycle</th>
-                    <th title="Known vulnerabilities in what the repository ships">Vulns</th>
-                    <th>Image vulns</th>
-                    <th>Outdated</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr data-tpl-each="rows" data-tpl-var="r">
-                    <td><span class="repo-link"><a data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></span></td>
-                    <td class="no-manifest" data-tpl-if="!r.manifest" title="Counted as tier4 with unknown exposure"><badges><badge class="nomanifest">no manifest</badge></badges></td>
-                    <td data-tpl-if="r.manifest">{{ r.tier }}</td>
-                    <td data-tpl-if="r.manifest">{{ r.exposure }}</td>
-                    <td data-tpl-if="r.manifest">{{ r.type ?? 'unspecified' }}</td>
-                    <td data-tpl-if="r.manifest">{{ r.lifecycle ?? 'unspecified' }}</td>
-                    <td>{{ r.vulns }}</td>
-                    <td>{{ r.image_vulns }}</td>
-                    <td>{{ r.outdated }}</td>
+                    <td class="code strong">{{ a.artifact }}</td>
+                    <td class="number"><span class="figure">{{ a.repos }}</span><span class="cell-label">repositories</span></td>
+                    <td class="code fixed">{{ a.latest }}</td>
                 </tr>
             </tbody>
         </table>
@@ -395,73 +386,154 @@
 
     <script type="module">
         import { Templates, registry } from "ftl";
-        import { authenticate, Dialog, setupNavSpy, repositoryHref } from "/elaine.js";
+        import { authenticate, Dialog, setupNavSpy, showFirstRows, repositoryHref } from "/elaine.js";
 
         registry.defineModule('elaine', { repositoryHref });
 
-        const { config, http } = await authenticate();
+        const { http } = await authenticate();
 
         const agg = await http.get('/api/aggregates').fetchJson();
         const s = agg.security;
 
-        /// Hides the table rows past the first `count` behind a "show all" button.
-        const showFirstRows = (selector, count = 50) => {
-            const grid = document.querySelector(selector);
-            const rows = [...grid.querySelectorAll(':scope > table > tbody > tr')];
-            if (rows.length <= count) return;
-            rows.slice(count).forEach(tr => tr.hidden = true);
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'show-all';
-            button.textContent = `Show all ${rows.length}`;
-            button.addEventListener('click', () => {
-                rows.forEach(tr => tr.hidden = false);
-                button.remove();
-            });
-            grid.append(button);
+        /// How the page names each exposure: the column, the heading of a selected cell, the column's hover. Outside means
+        /// reachable from beyond the organization's own network, which together with tier 1 or 2 makes a cell look first.
+        const EXPOSURES = {
+            'internet': { label: 'Internet', phrase: 'on the internet', title: 'Reachable from the internet', outside: true },
+            'restricted-vpn': { label: 'VPN', phrase: 'behind a VPN', title: 'Restricted to a VPN', outside: true },
+            'restricted-ip': { label: 'IP list', phrase: 'behind an IP list', title: 'Restricted to a list of IP addresses', outside: true },
+            'restricted-geo-ip': { label: 'Geo IP', phrase: 'behind a geo IP filter', title: 'Restricted by the country of the IP address', outside: true },
+            'restricted-pam': { label: 'PAM', phrase: 'behind PAM', title: 'Restricted to privileged access management', outside: true },
+            'local': { label: 'Local', phrase: 'reachable only locally', title: 'Reachable only from the local network', outside: false },
+            'none': { label: 'None', phrase: 'with no ingress', title: 'No ingress at all', outside: false },
+            'unknown': { label: 'Unknown', phrase: 'with unknown exposure', title: 'No environment declares an ingress, or no manifest', outside: false },
         };
+        const exposureOf = key => EXPOSURES[key] ?? { label: key, phrase: key, title: key, outside: false };
+        const tierText = tier => tier.replace('tier', 'tier ');
+        const tierTitle = tier => tier.replace('tier', 'Tier ');
+        const counted = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 
-        Templates.fromSelector('#failures-template').withOverlay(s.failures).renderToSelector('failures-grid');
+        /// The bar of a number of vulnerabilities, on a fixed scale so that it means the same on every row: a quarter
+        /// from 1, half from 10, three quarters from 50, full from 200.
+        const barStep = count => [1, 10, 50, 200].filter(threshold => count >= threshold).length;
+
+        function markOf(tier, exposure, cell) {
+            if (cell.repos === 0) {
+                return 'empty';
+            }
+            if (cell.vulns === 0) {
+                return 'neutral';
+            }
+            if ((tier === 'tier1' || tier === 'tier2') && exposureOf(exposure).outside) {
+                return 'filled';
+            }
+            return 'outlined';
+        }
+
+        /// The headline: how many of the repositories on the internet ship known vulnerabilities.
+        function headlineOf(worst) {
+            const online = worst.filter(r => r.exposure === 'internet');
+            const vulnerable = online.filter(r => r.vulns > 0).length;
+            if (online.length === 0) {
+                return 'No repository is reachable from the internet';
+            }
+            if (online.length === 1) {
+                return vulnerable === 1 ? 'The one repository on the internet ships known vulnerabilities' : 'The one repository on the internet ships no known vulnerability';
+            }
+            if (vulnerable === 0) {
+                return `None of the ${online.length} repositories on the internet ships a known vulnerability`;
+            }
+            return `${vulnerable} of the ${online.length} repositories on the internet ship known vulnerabilities`;
+        }
+
+        Templates.fromSelector('#headline-template').withOverlay(headlineOf(s.risk.worst)).renderToSelector('#headline');
+        const withTierText = rows => rows.map(r => ({ ...r, tier_text: r.tier ? tierText(r.tier) : 'unspecified' }));
+        Templates.fromSelector('#failures-template').withOverlay(withTierText(s.failures)).renderToSelector('failures-grid');
         showFirstRows('failures-grid');
-        Templates.fromSelector('#vulns-template').withOverlay(s.vulns).renderToSelector('vulns-grid');
+        Templates.fromSelector('#vulns-template').withOverlay(withTierText(s.vulns)).renderToSelector('vulns-grid');
         showFirstRows('vulns-grid');
         Templates.fromSelector('#images-template').withOverlay(s.images).renderToSelector('images-grid');
-        Templates.fromSelector('#outdated-template').withOverlay(s.outdated).renderToSelector('outdated-grid');
+        Templates.fromSelector('#outdated-template').withOverlay(withTierText(s.outdated)).renderToSelector('outdated-grid');
         showFirstRows('outdated-grid');
         Templates.fromSelector('#artifacts-template').withOverlay(s.artifacts).renderToSelector('artifacts-grid');
         showFirstRows('artifacts-grid');
 
         const matrix = {
-            exposures: s.risk.exposures,
-            unclassified_forks: s.risk.unclassified_forks,
-            rows: s.risk.rows.map(row => ({
-                tier: row.tier,
-                cells: row.cells.map((cell, i) => ({
-                    ...cell,
-                    href: `#risk/${row.tier}/${s.risk.exposures[i]}`,
-                    title: `Show the ${row.tier} x ${s.risk.exposures[i]} repositories`,
-                })),
-            })),
+            exposures: s.risk.exposures.map(exposureOf),
+            rows: s.risk.rows.map(row => {
+                const repos = row.cells.reduce((sum, cell) => sum + cell.repos, 0);
+                const vulns = row.cells.reduce((sum, cell) => sum + cell.vulns, 0);
+                return {
+                    label: tierTitle(row.tier),
+                    repos,
+                    vulns_text: counted(vulns, 'vuln', 'vulns'),
+                    cells: row.cells.map((cell, i) => {
+                        const exposure = s.risk.exposures[i];
+                        return {
+                            ...cell,
+                            key: `${row.tier}/${exposure}`,
+                            mark: markOf(row.tier, exposure, cell),
+                            vulns_text: counted(cell.vulns, 'vuln', 'vulns'),
+                            label: `${tierText(row.tier)}, ${exposureOf(exposure).label}: ${counted(cell.repos, 'repository', 'repositories')}, ${counted(cell.vulns, 'shipped vulnerability', 'shipped vulnerabilities')}`,
+                        };
+                    }),
+                };
+            }),
         };
-        Templates.fromSelector('#risk-template').withOverlay(matrix).renderToSelector('risk-grid');
+        Templates.fromSelector('#risk-template').withOverlay(matrix).renderToSelector('risk-matrix');
+        const forks = s.risk.unclassified_forks;
+        Templates.fromSelector('#legend-template')
+            .withOverlay({ forks: forks > 0 ? counted(forks, 'unclassified fork', 'unclassified forks') : '' })
+            .renderToSelector('risk-legend');
 
         // #risk/<tier>/<exposure> narrows the ranking to one cell of the matrix
-        let shownCell = null;
-        const showRiskReposFromHash = () => {
+        const cellFromHash = () => {
             const [section, tier, exposure] = decodeURIComponent(window.location.hash.slice(1)).split('/');
-            const cell = section === 'risk' && tier && exposure ? `${tier} x ${exposure}` : '';
-            if (cell === shownCell) return;
-            shownCell = cell;
-            const rows = cell ? s.risk.worst.filter(r => r.tier === tier && r.exposure === exposure) : s.risk.worst;
-            Templates.fromSelector('#risk-repos-template').withOverlay({ rows, filter: cell }).renderToSelector('risk-repos-grid');
-            if (!cell) showFirstRows('risk-repos-grid');
-            for (const a of document.querySelectorAll('risk-grid a.risk-link')) {
-                a.classList.toggle('selected', a.hash === `#risk/${tier}/${exposure}`);
-            }
-            if (cell) document.querySelector('#highest-risk').scrollIntoView();
+            return section === 'risk' && tier && exposure ? { tier, exposure } : null;
         };
-        window.addEventListener('hashchange', showRiskReposFromHash);
-        showRiskReposFromHash();
+
+        let shownCell = null;
+        function showRanking() {
+            const cell = cellFromHash();
+            const key = cell ? `${cell.tier}/${cell.exposure}` : '';
+            if (key === shownCell) return;
+            shownCell = key;
+            const rows = (cell ? s.risk.worst.filter(r => r.tier === cell.tier && r.exposure === cell.exposure) : s.risk.worst)
+                .map(r => ({
+                    ...r,
+                    tier_text: tierText(r.tier),
+                    exposure_text: exposureOf(r.exposure).label,
+                    vulns_kind: r.vulns > 0 ? 'found' : 'none',
+                    vulns_step: barStep(r.vulns),
+                }));
+            const shipped = rows.reduce((sum, r) => sum + r.vulns, 0);
+            const heading = {
+                title: cell ? `${tierTitle(cell.tier)} ${exposureOf(cell.exposure).phrase}` : 'All repositories',
+                summary: `${counted(rows.length, 'repository', 'repositories')}, ${counted(shipped, 'shipped vulnerability', 'shipped vulnerabilities')}`,
+                narrowed: cell !== null,
+            };
+            Templates.fromSelector('#ranking-heading-template').withOverlay(heading).renderToSelector('#ranking-heading');
+            Templates.fromSelector('#risk-repos-template').withOverlay({ rows, narrowed: cell !== null }).renderToSelector('risk-repos-grid');
+            if (!cell) showFirstRows('risk-repos-grid');
+            for (const button of document.querySelectorAll('risk-matrix button')) {
+                button.setAttribute('aria-pressed', String(button.dataset.cell === key));
+            }
+        }
+
+        document.querySelector('risk-matrix').addEventListener('click', e => {
+            const button = e.target.closest('button');
+            if (!button) return;
+            const selected = button.getAttribute('aria-pressed') === 'true';
+            const url = selected ? `${location.pathname}${location.search}` : `#risk/${button.dataset.cell}`;
+            history.pushState(null, '', url);
+            showRanking();
+            const heading = document.querySelector('#highest-risk');
+            if (heading.getBoundingClientRect().top > window.innerHeight) {
+                heading.scrollIntoView();
+            }
+        });
+        window.addEventListener('hashchange', showRanking);
+        window.addEventListener('popstate', showRanking);
+        showRanking();
 
         // Log viewer popup: #log/<repo>/<scanner>
         const logDialog = new Dialog();
