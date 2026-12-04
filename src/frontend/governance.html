@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, shrink-to-fit=no">
-    <title>OptionFactory Audit Dashboard - Governance</title>
+    <title>Elaine - Governance</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <script type="importmap">
             {
@@ -41,19 +41,16 @@
 
     <main>
     <section id="coverage">
-        <h2>Framework assessment coverage</h2>
-        <p class="section-intro">
-            How far the regulatory assessment has progressed across the repositories that declare compliance data
-            in their <code>elaine.yaml</code>. Each framework is tracked per repository as either <em>assessed</em>
-            (including explicit <em>out-of-scope</em> verdicts: deciding something does not apply is itself an assessment)
-            or <em>pending</em>. Repositories without a manifest are not counted in the coverage percentage; bring them
-            into the audit process first, then use this page to find the frameworks where assessments are still missing.
-            Unclassified forks (live forks without a manifest) are counted apart: give them a manifest if the
-            organization ships them, or archive them.
-        </p>
+        <page-title>
+            <p class="eyebrow">Governance · Compliance coverage</p>
+            <h2 id="headline"></h2>
+            <p>
+                Each framework on the live repositories whose manifest has a compliance block: assessed, an out-of-scope
+                verdict included, or pending. Select a count to list its repositories.
+            </p>
+        </page-title>
 
         <compliance-grid>
-            <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
@@ -66,34 +63,28 @@
     </section>
 
     <section id="stewards">
-        <h2>Stewardship recap</h2>
-        <p class="section-intro">
-            Stewardship load across the live repositories that declare stewards in their <code>elaine.yaml</code>.
-            Repositories looked after by several stewards count once under each of them, so <em>Projects</em>
-            measures assignments rather than unique repositories. <em>Tier 1/2</em> counts the projects carrying
-            an SLA and <em>Active</em> the ones with an <em>active</em> lifecycle: together they hint at how much
-            operational weight sits on each person. Rows are sorted by active project count, descending.
-            Stewards are compared ignoring case, and one written as an email counts as the name it spells.
-            Repositories declaring no steward are not listed: an unowned project is nobody's problem,
-            which is exactly the problem.
-        </p>
+        <section-title>
+            <h2>Stewardship recap</h2>
+            <p>
+                Live repositories by steward, the most active projects first. A repository with several stewards counts
+                under each of them; one that declares no steward is not listed, since nobody looks after it.
+            </p>
+        </section-title>
 
         <stewards-recap-grid>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
         </stewards-recap-grid>
 
-        <h2>Stewards written as an email</h2>
-        <p class="section-intro">
-            Manifests naming a steward by email instead of by name. They are counted above under the name the email
-            spells (<code>first.last@domain</code> is <em>First Last</em>), but the manifest is easier to read and to
-            search when it writes the name: fix these entries in their <code>elaine.yaml</code>.
-        </p>
+        <section-title>
+            <h2>Stewards written as an email</h2>
+            <p>
+                Counted above under the name the email spells, <code>first.last@domain</code> as First Last; a manifest
+                that writes the name is easier to read and to search.
+            </p>
+        </section-title>
 
         <steward-emails-grid>
             <skeleton-row></skeleton-row>
@@ -102,14 +93,14 @@
     </section>
 
     <section id="staleness">
-        <h2>Repositories by inactivity</h2>
-        <p class="section-intro">
-            Time since the last push for live repositories with no activity in the last 60 days. Repos receiving
-            no commits for 6+ months are likely neglected: dependencies stop receiving updates, knowledge
-            evaporates, and nobody notices when something breaks. Compare the age with the declared lifecycle:
-            an <em>active</em> project that is a year stale is a red flag, while an <em>end-of-life</em> or
-            <em>unmaintained</em> one being stale is expected.
-        </p>
+        <section-title>
+            <h2>Repositories by inactivity</h2>
+            <p>
+                Live repositories without a push in the last 60 days, the longest first. The mark weighs the time against
+                the lifecycle: an active repository a year stale comes first, an end-of-life or unmaintained one is
+                expected to be stale.
+            </p>
+        </section-title>
 
         <staleness-grid>
             <skeleton-row></skeleton-row>
@@ -117,18 +108,15 @@
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
         </staleness-grid>
 
-        <h2>End-of-life repositories not archived</h2>
-        <p class="section-intro">
-            Live repositories whose <code>elaine.yaml</code> declares an <em>end-of-life</em> lifecycle but that are
-            not archived on GitHub. An end-of-life project is no longer developed, deployed or running, so it should be
-            archived; until it is, elaine keeps scanning it and it keeps showing up on these pages. Archive these
-            repositories on GitHub.
-        </p>
+        <section-title id="end-of-life">
+            <h2>End-of-life repositories not archived</h2>
+            <p>
+                Their manifest declares the lifecycle end-of-life, yet they are live on GitHub, so elaine keeps scanning
+                them and they stay on these pages: archive them on GitHub.
+            </p>
+        </section-title>
 
         <end-of-life-grid>
             <skeleton-row></skeleton-row>
@@ -137,45 +125,48 @@
     </section>
     </main>
 
+    <template id="headline-template">{{ self }}</template>
+
     <template id="compliance-template">
-        <table class="compliance">
+        <table class="listing stacks coverage">
             <thead>
                 <tr>
-                    <th>Framework</th>
-                    <th>Assessed</th>
-                    <th>Pending</th>
-                    <th>Repos without manifest</th>
-                    <th>Unclassified forks</th>
-                    <th>Coverage (repos with manifest)</th>
+                    <th scope="col">Framework</th>
+                    <th scope="col" class="number">Assessed</th>
+                    <th scope="col" class="number">Pending</th>
+                    <th scope="col" class="number" title="Live repositories without a compliance block, with or without a manifest: not counted in the coverage. Bring them into the audit first.">Without a compliance block</th>
+                    <th scope="col" class="number" title="Live forks without a manifest, counted apart: give them a manifest if the organization ships them, or archive them.">Unclassified forks</th>
+                    <th scope="col" title="Share of the repositories with a compliance block where the framework is assessed">Coverage</th>
                 </tr>
             </thead>
             <tbody>
-                <tr data-tpl-each="self">
+                <tr data-tpl-each="self" data-tpl-var="r">
                     <td>
-                        <strong>{{ framework }}</strong>
+                        <span class="strong">{{ r.framework }}</span>
                         <tooltip class="start">
                             <info role="button" tabindex="0" aria-label="Applicability">?</info>
-                            <p>{{ applicability }}</p>
+                            <p>{{ r.applicability }}</p>
                         </tooltip>
                     </td>
-                    <td>
-                        <a data-tpl-if="assessed > 0" data-tpl-href="`#coverage/{key}/assessed`" title="Show the assessed repositories">{{ assessed }}</a>
-                        <span data-tpl-if="assessed == 0">0</span>
+                    <td class="number">
+                        <span class="figure"><a data-tpl-if="r.assessed > 0" data-tpl-href="`#coverage/{r.key}/assessed`" title="Show the assessed repositories">{{ r.assessed }}</a><span data-tpl-if="r.assessed == 0">0</span></span>
+                        <span class="cell-label">assessed</span>
+                    </td>
+                    <td class="number">
+                        <span class="figure"><a data-tpl-if="r.pending > 0" data-tpl-href="`#coverage/{r.key}/pending`" title="Show the pending repositories">{{ r.pending }}</a><span data-tpl-if="r.pending == 0">0</span></span>
+                        <span class="cell-label">pending</span>
+                    </td>
+                    <td class="number"><span class="figure">{{ r.missing }}</span><span class="cell-label">without a compliance block</span></td>
+                    <td class="number">
+                        <span class="figure"><a data-tpl-if="r.unclassified_forks > 0" href="index.html?manifest=unclassified-fork" title="Show the unclassified forks">{{ r.unclassified_forks }}</a><span data-tpl-if="r.unclassified_forks == 0">0</span></span>
+                        <span class="cell-label">unclassified forks</span>
                     </td>
                     <td>
-                        <a data-tpl-if="pending > 0" data-tpl-href="`#coverage/{key}/pending`" title="Show the pending repositories">{{ pending }}</a>
-                        <span data-tpl-if="pending == 0">0</span>
-                    </td>
-                    <td>{{ missing }}</td>
-                    <td>
-                        <a data-tpl-if="unclassified_forks > 0" href="index.html?manifest=unclassified-fork" title="Show the unclassified forks">{{ unclassified_forks }}</a>
-                        <span data-tpl-if="unclassified_forks == 0">0</span>
-                    </td>
-                    <td>
-                        <div class="coverage-bar">
-                            <div class="coverage-fill" data-tpl-attr-append="coverage_attr"></div>
-                            <span>{{ coverage_pct }}%</span>
-                        </div>
+                        <figure-bar>
+                            <span class="figure" data-tpl-class-append="r.coverage_kind">{{ r.coverage_pct }}%</span>
+                            <share-bar aria-hidden="true" data-tpl-class="r.coverage_kind"><span data-tpl-style="`--share: {r.coverage_pct}%`"></span></share-bar>
+                            <span class="cell-label">covered</span>
+                        </figure-bar>
                     </td>
                 </tr>
             </tbody>
@@ -183,14 +174,14 @@
     </template>
 
     <template id="stewards-recap-template">
-        <error-box data-tpl-if="self.length == 0">No repository declares stewards in its manifest.</error-box>
-        <table class="stewards-recap" data-tpl-if="self.length > 0">
+        <p class="nothing" data-tpl-if="self.length == 0">No repository declares stewards in its manifest.</p>
+        <table class="listing stacks" data-tpl-if="self.length > 0">
             <thead>
                 <tr>
-                    <th>Steward</th>
-                    <th>Projects</th>
-                    <th>Tier 1/2</th>
-                    <th class="sorted-desc">
+                    <th scope="col">Steward</th>
+                    <th scope="col" class="number" title="Assignments rather than unique repositories">Projects</th>
+                    <th scope="col" class="number" title="Projects carrying an SLA">Tier 1 or 2</th>
+                    <th scope="col" class="number sorted-desc" title="Projects with an active lifecycle">
                         Active
                         <svg class="sort-indicator" aria-hidden="true"><use href="icons.svg#icon-sort-desc"></use></svg>
                     </th>
@@ -199,35 +190,35 @@
             <tbody>
                 <tr data-tpl-each="self" data-tpl-var="s">
                     <td><a data-tpl-href="#elaine:stewardHref(s.steward)">{{ s.steward }}</a></td>
-                    <td>{{ s.projects }}</td>
-                    <td>{{ s.critical }}</td>
-                    <td>{{ s.active }}</td>
+                    <td class="number"><span class="figure">{{ s.projects }}</span><span class="cell-label">projects</span></td>
+                    <td class="number"><span class="figure">{{ s.critical }}</span><span class="cell-label">tier 1 or 2</span></td>
+                    <td class="number"><span class="figure">{{ s.active }}</span><span class="cell-label">active</span></td>
                 </tr>
             </tbody>
         </table>
     </template>
 
     <template id="staleness-template">
-        <table class="staleness">
+        <table class="listing stacks">
             <thead>
                 <tr>
-                    <th>Repository</th>
-                    <th>Last push</th>
-                    <th>Stale for</th>
-                    <th>Type</th>
-                    <th>Tier</th>
-                    <th>Lifecycle</th>
+                    <th scope="col">Repository</th>
+                    <th scope="col">Last push</th>
+                    <th scope="col">Stale for</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Tier</th>
+                    <th scope="col">Lifecycle</th>
                 </tr>
             </thead>
             <tbody>
                 <tr data-tpl-each="self" data-tpl-var="r">
-                    <td><span class="repo-link"><a data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></span></td>
+                    <td class="repository"><a class="name" data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></td>
                     <td><time data-tpl-datetime="r.pushed_at" data-tpl-title="#elaine:exactTime(r.pushed_at)">{{ #elaine:relativeTime(r.pushed_at) }}</time></td>
-                    <td><badge data-tpl-class-append="`stale-{r.bucket}`">{{ r.months }} months</badge></td>
-                    <td class="no-manifest" data-tpl-if="r.unclassified_fork"><badges><badge class="unclassified-fork">unclassified fork</badge></badges></td>
-                    <td class="no-manifest" data-tpl-if="!r.manifest && !r.unclassified_fork"><badges><badge class="nomanifest">no manifest</badge></badges></td>
+                    <td><exception-pill data-tpl-class="r.mark">{{ r.months }} months</exception-pill></td>
+                    <td colspan="3" data-tpl-if="r.unclassified_fork"><exception-pill class="attention">Unclassified fork</exception-pill></td>
+                    <td colspan="3" data-tpl-if="!r.manifest && !r.unclassified_fork"><exception-pill class="attention">No manifest</exception-pill></td>
                     <td data-tpl-if="r.manifest">{{ r.type ?? 'unspecified' }}</td>
-                    <td data-tpl-if="r.manifest">{{ r.tier ?? 'unspecified' }}</td>
+                    <td data-tpl-if="r.manifest">{{ r.tier_text }}</td>
                     <td data-tpl-if="r.manifest">{{ r.lifecycle ?? 'unspecified' }}</td>
                 </tr>
             </tbody>
@@ -235,28 +226,26 @@
     </template>
 
     <template id="coverage-repos-template">
-        <h3>{{ framework }} {{ state }}: {{ repos.length }} repositories <a href="#coverage">close</a></h3>
-        <ul>
-            <li data-tpl-each="repos" data-tpl-var="r">
-                <a data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a>
-            </li>
-        </ul>
+        <h3>{{ framework }} {{ state }} on {{ repos.length }} repositories <a href="#coverage">Close</a></h3>
+        <repository-links>
+            <span class="repo-link" data-tpl-each="repos" data-tpl-var="r"><a class="name" data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></span>
+        </repository-links>
     </template>
 
     <template id="steward-emails-template">
-        <p data-tpl-if="self.length == 0">Every manifest names its stewards by name.</p>
-        <table class="steward-emails" data-tpl-if="self.length > 0">
+        <p class="nothing" data-tpl-if="self.length == 0">Every manifest names its stewards by name.</p>
+        <table class="listing stacks" data-tpl-if="self.length > 0">
             <thead>
                 <tr>
-                    <th>Repository</th>
-                    <th>Written as</th>
-                    <th>Counted as</th>
+                    <th scope="col">Repository</th>
+                    <th scope="col">Written as</th>
+                    <th scope="col">Counted as</th>
                 </tr>
             </thead>
             <tbody>
                 <tr data-tpl-each="self" data-tpl-var="e">
-                    <td><span class="repo-link"><a data-tpl-href="#elaine:repositoryHref(e.name)">{{ e.name }}</a><a class="github" data-tpl-href="e.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></span></td>
-                    <td>{{ e.written }}</td>
+                    <td class="repository"><a class="name" data-tpl-href="#elaine:repositoryHref(e.name)">{{ e.name }}</a><a class="github" data-tpl-href="e.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></td>
+                    <td class="code">{{ e.written }}</td>
                     <td><a data-tpl-href="#elaine:stewardHref(e.steward)">{{ e.steward }}</a></td>
                 </tr>
             </tbody>
@@ -264,16 +253,16 @@
     </template>
 
     <template id="end-of-life-template">
-        <p data-tpl-if="self.length == 0">Every end-of-life repository is archived on GitHub.</p>
-        <table class="end-of-life" data-tpl-if="self.length > 0">
+        <p class="nothing" data-tpl-if="self.length == 0">Every end-of-life repository is archived on GitHub.</p>
+        <table class="listing stacks" data-tpl-if="self.length > 0">
             <thead>
                 <tr>
-                    <th>Repository</th>
+                    <th scope="col">Repository</th>
                 </tr>
             </thead>
             <tbody>
                 <tr data-tpl-each="self" data-tpl-var="r">
-                    <td><span class="repo-link"><a data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></span></td>
+                    <td class="repository"><a class="name" data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></td>
                 </tr>
             </tbody>
         </table>
@@ -285,31 +274,47 @@
 
         registry.defineModule('elaine', { repositoryHref, stewardHref, relativeTime, exactTime });
 
-        const { config, http } = await authenticate();
+        const { http } = await authenticate();
 
         const agg = await http.get('/api/aggregates').fetchJson();
         const g = agg.governance;
+        const counted = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+        const tierText = tier => tier.replace('tier', 'tier ');
+
+        /// A framework assessed on four repositories in five or more is fine; below, it needs a look.
+        const coverageKind = pct => pct >= 80 ? 'fine' : 'attention';
 
         // applicability texts come straight from the generated JSON schema
         // (built from the #[doc] comments on ComplianceManifest in src/schema/manifest.rs)
         const schema = await http.get('/api/schema').fetchJson();
         const docs = schema.$defs.ComplianceManifest.properties;
-        const rows = g.coverage.map(r => {
-            const color = r.coverage_pct >= 80 ? 'var(--success)' : r.coverage_pct >= 50 ? 'var(--warning)' : 'var(--danger)';
-            return {
-                key: r.framework,
-                framework: r.framework.replace('_', '-').toUpperCase(),
-                applicability: docs[r.framework]?.description ?? '',
-                assessed: r.assessed,
-                pending: r.pending,
-                missing: g.missing,
-                unclassified_forks: g.unclassified_forks,
-                coverage_pct: r.coverage_pct,
-                coverage_attr: ['style', `width: ${r.coverage_pct}%; --fill-color: ${color}`],
-            };
-        });
+        const rows = g.coverage.map(r => ({
+            key: r.framework,
+            framework: r.framework.replace('_', '-').toUpperCase(),
+            applicability: docs[r.framework]?.description ?? '',
+            assessed: r.assessed,
+            pending: r.pending,
+            missing: g.missing,
+            unclassified_forks: g.unclassified_forks,
+            coverage_pct: r.coverage_pct,
+            coverage_kind: coverageKind(r.coverage_pct),
+        }));
         rows.sort((a, b) => a.coverage_pct - b.coverage_pct);
         Templates.fromSelector('#compliance-template').withOverlay(rows).renderToSelector('compliance-grid');
+
+        /// The headline: the framework least assessed, against the repositories that declare compliance.
+        function headlineOf() {
+            const declaring = `${counted(g.with_compliance, 'repository', 'repositories')} declaring compliance`;
+            if (g.with_compliance === 0) {
+                return 'No live repository declares compliance yet';
+            }
+            const lowest = rows[0];
+            if (lowest.coverage_pct === 100) {
+                return `Every framework is assessed on the ${declaring}`;
+            }
+            return `${lowest.framework} is assessed on ${lowest.assessed} of the ${declaring}`;
+        }
+        Templates.fromSelector('#headline-template').withOverlay(headlineOf()).renderToSelector('#headline');
 
         // #coverage/<framework>/<assessed|pending> lists the repositories behind that count
         const coverageRepos = document.querySelector('coverage-repos');
@@ -330,14 +335,23 @@
         Templates.fromSelector('#steward-emails-template').withOverlay(g.steward_emails).renderToSelector('steward-emails-grid');
         Templates.fromSelector('#end-of-life-template').withOverlay(g.end_of_life_unarchived).renderToSelector('end-of-life-grid');
 
+        /// Six months without a push is worth a look, a year on an active repository first; an end-of-life or unmaintained
+        /// repository is expected to be stale.
+        function staleMark(months, lifecycle) {
+            if (months <= 6 || lifecycle === 'end-of-life' || lifecycle === 'unmaintained') {
+                return '';
+            }
+            if (months > 12 && lifecycle === 'active') {
+                return 'filled';
+            }
+            return 'attention';
+        }
+
         const staleness = await http.get('/api/staleness').fetchJson();
-        const enriched = staleness
+        const stale = staleness
             .filter(p => p.months >= 2)
-            .map(p => ({
-                ...p,
-                bucket: p.months > 24 ? 'ancient' : p.months > 12 ? 'stale' : p.months > 6 ? 'aging' : 'fresh',
-            }));
-        Templates.fromSelector('#staleness-template').withOverlay(enriched).renderToSelector('staleness-grid');
+            .map(p => ({ ...p, mark: staleMark(p.months, p.lifecycle), tier_text: p.tier ? tierText(p.tier) : 'unspecified' }));
+        Templates.fromSelector('#staleness-template').withOverlay(stale).renderToSelector('staleness-grid');
 
         setupNavSpy();
     </script>

@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, shrink-to-fit=no">
-    <title>OptionFactory Audit Dashboard - Inventory</title>
+    <title>Elaine - Inventory</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <script type="importmap">
             {
@@ -42,16 +42,16 @@
 
     <main>
     <section id="domains">
-        <h2>Declared domains and exposure</h2>
-        <p class="section-intro">
-            One row per domain declared in the <code>environments</code> section of a repository's
-            <code>elaine.yaml</code>, with the ingress exposure and certificate management style of the
-            environment serving it. Only repositories with a manifest declaring environments appear here:
-            as manifest coverage grows, this becomes the organization-wide domain inventory.
-        </p>
+        <page-title>
+            <p class="eyebrow">Inventory · Domains</p>
+            <h2 id="headline"></h2>
+            <p>
+                One row per domain in the environments of a manifest, with the ingress and the certificate management of
+                the environment serving it. Only the repositories whose manifest declares environments appear here.
+            </p>
+        </page-title>
 
         <domains-grid>
-            <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
@@ -61,16 +61,15 @@
     </section>
 
     <section id="toolchains">
-        <h2>Toolchains</h2>
-        <p class="section-intro">
-            Toolchains detected by the scanners across live repositories. A repository appears once per
-            toolchain it ships code for, so polyglot repositories count multiple times; the total is the
-            number of toolchain-repository pairs, not repositories. Repositories whose scanners failed
-            are not counted: their toolchains are unknown, not absent.
-        </p>
+        <section-title>
+            <h2>Toolchains</h2>
+            <p>
+                Detected by the scanners across live repositories: a repository counts once per toolchain it ships code
+                for, and one whose scanners failed is not counted, its toolchains being unknown rather than absent.
+            </p>
+        </section-title>
 
         <toolchains-grid>
-            <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
@@ -78,16 +77,15 @@
     </section>
 
     <section id="tiers">
-        <h2>Repositories by tier</h2>
-        <p class="section-intro">
-            Live repositories that declare an operational tier in their <code>elaine.yaml</code>, sorted by
-            tier then name. Deciding that a project is tier4 (experimental) is itself an assessment, so
-            repositories with no declared tier are not listed: classify them first, then look for your
-            project here.
-        </p>
+        <section-title>
+            <h2>Repositories by tier</h2>
+            <p>
+                Live repositories that declare a tier, by tier then name. Deciding that a repository is tier 4 is itself
+                an assessment, so one without a tier is not listed: classify it first.
+            </p>
+        </section-title>
 
         <tiers-grid>
-            <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
@@ -97,22 +95,21 @@
     </section>
 
     <section id="stewards">
-        <h2>Repositories by steward</h2>
-        <p class="section-intro">
-            One row per stewardship assignment across the live repositories, sorted by steward name. Stewards are
-            compared ignoring case, and one written as an email is listed under the name it spells. Use the
-            filter to narrow the table down to rows matching a steward or a repository name. The aggregated
-            recap by steward lives on the Governance page.
-        </p>
+        <section-title>
+            <h2>Repositories by steward</h2>
+            <p>
+                One row per stewardship assignment across the live repositories, by steward; one written as an email is
+                listed under the name it spells. The recap by steward is on the <a href="governance.html#stewards">governance page</a>.
+            </p>
+        </section-title>
 
-        <search-bar>
-            <form id="steward-filter-form">
-                <input type="text" id="steward-filter" name="search" placeholder="Filter by steward or repository name..." autocomplete="off">
+        <filter-bar>
+            <form id="steward-filter-form" role="search">
+                <input type="search" id="steward-filter" name="search" aria-label="Filter by steward or repository" placeholder="Filter by steward or repository name" autocomplete="off">
             </form>
-        </search-bar>
+        </filter-bar>
 
         <stewards-grid>
-            <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
@@ -122,21 +119,23 @@
     </section>
     </main>
 
+    <template id="headline-template">{{ self }}</template>
+
     <template id="tiers-template">
-        <table class="tiers">
+        <table class="listing stacks">
             <thead>
                 <tr>
-                    <th>Repository</th>
-                    <th>Type</th>
-                    <th>Tier</th>
-                    <th>Lifecycle</th>
+                    <th scope="col">Repository</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Tier</th>
+                    <th scope="col">Lifecycle</th>
                 </tr>
             </thead>
             <tbody>
                 <tr data-tpl-each="self" data-tpl-var="r">
-                    <td><span class="repo-link"><a data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></span></td>
+                    <td class="repository"><a class="name" data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></td>
                     <td>{{ r.type ?? 'unspecified' }}</td>
-                    <td>{{ r.tier ?? 'unspecified' }}</td>
+                    <td>{{ r.tier_text }}</td>
                     <td>{{ r.lifecycle ?? 'unspecified' }}</td>
                 </tr>
             </tbody>
@@ -144,23 +143,23 @@
     </template>
 
     <template id="stewards-template">
-        <error-box>{{ empty_message }}</error-box>
-        <table class="stewards" data-tpl-if="projects.length > 0">
+        <p class="nothing">{{ empty_message }}</p>
+        <table class="listing stacks" data-tpl-if="projects.length > 0">
             <thead>
                 <tr>
-                    <th>Steward</th>
-                    <th>Repository</th>
-                    <th>Type</th>
-                    <th>Tier</th>
-                    <th>Lifecycle</th>
+                    <th scope="col">Steward</th>
+                    <th scope="col">Repository</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Tier</th>
+                    <th scope="col">Lifecycle</th>
                 </tr>
             </thead>
             <tbody>
                 <tr data-tpl-each="projects" data-tpl-var="row" data-tpl-attr-append="row.attrs">
                     <td><a data-tpl-href="#elaine:stewardHref(row.steward)">{{ row.steward }}</a></td>
-                    <td><span class="repo-link"><a data-tpl-href="#elaine:repositoryHref(row.name)">{{ row.name }}</a><a class="github" data-tpl-href="row.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></span></td>
+                    <td class="repository"><a class="name" data-tpl-href="#elaine:repositoryHref(row.name)">{{ row.name }}</a><a class="github" data-tpl-href="row.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></td>
                     <td>{{ row.type ?? 'unspecified' }}</td>
-                    <td>{{ row.tier ?? 'unspecified' }}</td>
+                    <td>{{ row.tier_text }}</td>
                     <td>{{ row.lifecycle ?? 'unspecified' }}</td>
                 </tr>
             </tbody>
@@ -168,21 +167,21 @@
     </template>
 
     <template id="domains-template">
-        <error-box data-tpl-if="self.length == 0">No repository declares environments with domains in its manifest.</error-box>
-        <table class="domains" data-tpl-if="self.length > 0">
+        <p class="nothing" data-tpl-if="self.length == 0">No repository declares environments with domains in its manifest.</p>
+        <table class="listing stacks" data-tpl-if="self.length > 0">
             <thead>
                 <tr>
-                    <th>Domain</th>
-                    <th>Repository</th>
-                    <th>Type</th>
-                    <th>Ingress</th>
-                    <th>Certificates</th>
+                    <th scope="col">Domain</th>
+                    <th scope="col">Repository</th>
+                    <th scope="col">Environment</th>
+                    <th scope="col">Ingress</th>
+                    <th scope="col">Certificates</th>
                 </tr>
             </thead>
             <tbody>
                 <tr data-tpl-each="self" data-tpl-var="d">
-                    <td><strong>{{ d.domain }}</strong></td>
-                    <td><span class="repo-link"><a data-tpl-href="#elaine:repositoryHref(d.repo)">{{ d.repo }}</a><a class="github" data-tpl-href="d.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></span></td>
+                    <td class="code strong">{{ d.domain }}</td>
+                    <td class="repository"><a class="name" data-tpl-href="#elaine:repositoryHref(d.repo)">{{ d.repo }}</a><a class="github" data-tpl-href="d.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></td>
                     <td>{{ d.type ?? 'unspecified' }}</td>
                     <td>{{ d.ingress ?? 'unspecified' }}</td>
                     <td>{{ d.certificates ?? 'unspecified' }}</td>
@@ -192,23 +191,24 @@
     </template>
 
     <template id="toolchains-template">
-        <table class="toolchains">
+        <table class="listing stacks">
             <thead>
                 <tr>
-                    <th>Toolchain</th>
-                    <th>Repositories</th>
-                    <th>Share of live repos</th>
+                    <th scope="col">Toolchain</th>
+                    <th scope="col" class="number">Repositories</th>
+                    <th scope="col">Share of live repositories</th>
                 </tr>
             </thead>
             <tbody>
                 <tr data-tpl-each="self" data-tpl-var="s">
-                    <td><strong>{{ s.toolchain }}</strong></td>
-                    <td>{{ s.repos }}</td>
+                    <td class="code strong">{{ s.toolchain }}</td>
+                    <td class="number"><span class="figure">{{ s.repos }}</span><span class="cell-label">repositories</span></td>
                     <td>
-                        <div class="coverage-bar">
-                            <div class="coverage-fill" data-tpl-attr-append="s.attr"></div>
-                            <span>{{ s.pct }}%</span>
-                        </div>
+                        <figure-bar>
+                            <span class="figure">{{ s.pct }}%</span>
+                            <share-bar aria-hidden="true"><span data-tpl-style="`--share: {s.pct}%`"></span></share-bar>
+                            <span class="cell-label">of live repositories</span>
+                        </figure-bar>
                     </td>
                 </tr>
             </tbody>
@@ -221,13 +221,26 @@
 
         registry.defineModule('elaine', { repositoryHref, stewardHref });
 
-        const { config, http } = await authenticate();
+        const { http } = await authenticate();
 
         const agg = await http.get('/api/aggregates').fetchJson();
         const inv = agg.inventory;
+        const counted = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+        const tierText = tier => tier ? tier.replace('tier', 'tier ') : 'unspecified';
+
+        /// The headline: how many domains the manifests declare, and in how many repositories.
+        function headlineOf(domains) {
+            const repositories = new Set(domains.map(d => d.repo)).size;
+            if (domains.length === 0) {
+                return 'No manifest declares a domain yet';
+            }
+            return `${counted(domains.length, 'domain', 'domains')} declared by ${counted(repositories, 'repository', 'repositories')}`;
+        }
+        Templates.fromSelector('#headline-template').withOverlay(headlineOf(inv.domains)).renderToSelector('#headline');
 
         const assignments = inv.assignments.map(a => ({
             ...a,
+            tier_text: tierText(a.tier),
             attrs: [['data-steward', a.steward.toLowerCase()], ['data-name', a.name.toLowerCase()]],
         }));
         const emptyMessage = () => assignments.length === 0
@@ -237,10 +250,8 @@
             .withOverlay({ projects: assignments, empty_message: emptyMessage() })
             .renderToSelector('stewards-grid');
         const grid = document.querySelector('stewards-grid');
-        const emptyBox = grid.querySelector('error-box');
-        if (emptyBox && assignments.length > 0) {
-            emptyBox.hidden = true;
-        }
+        const emptyNote = grid.querySelector('p.nothing');
+        emptyNote.hidden = assignments.length > 0;
         const filterStewardRepos = filter => {
             const q = filter.trim().toLowerCase();
             let visible = 0;
@@ -249,24 +260,18 @@
                 tr.hidden = !match;
                 if (match) visible++;
             }
-            const table = grid.querySelector('table.stewards');
+            const table = grid.querySelector('table');
             if (!table) return;
             table.hidden = visible === 0;
-            emptyBox.hidden = visible > 0;
-            if (visible === 0) emptyBox.textContent = emptyMessage();
+            emptyNote.hidden = visible > 0;
+            emptyNote.textContent = emptyMessage();
         };
         document.querySelector('#steward-filter-form').addEventListener('submit', e => e.preventDefault());
         document.querySelector('#steward-filter').addEventListener('input', e => filterStewardRepos(e.target.value));
 
         Templates.fromSelector('#domains-template').withOverlay(inv.domains).renderToSelector('domains-grid');
-
-        const toolchainRows = inv.toolchains.map(t => ({
-            ...t,
-            attr: ['style', `width: ${t.pct}%; --fill-color: ${t.pct >= 40 ? 'var(--primary)' : t.pct >= 15 ? 'var(--info)' : 'var(--neutral)'}`],
-        }));
-        Templates.fromSelector('#toolchains-template').withOverlay(toolchainRows).renderToSelector('toolchains-grid');
-
-        Templates.fromSelector('#tiers-template').withOverlay(inv.tiers).renderToSelector('tiers-grid');
+        Templates.fromSelector('#toolchains-template').withOverlay(inv.toolchains).renderToSelector('toolchains-grid');
+        Templates.fromSelector('#tiers-template').withOverlay(inv.tiers.map(r => ({ ...r, tier_text: tierText(r.tier) }))).renderToSelector('tiers-grid');
 
         setupNavSpy();
     </script>

@@ -39,16 +39,19 @@
     </header>
 
     <main>
+    <section id="overview">
+        <steward-title>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+        </steward-title>
+        <metrics-strip class="notes"></metrics-strip>
+    </section>
+
     <section id="repositories">
-        <steward-summary>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-        </steward-summary>
-        <h2>Live repositories</h2>
-        <p class="section-intro">
-            The live repositories whose manifest names this steward, the highest tier first. A steward written as an
-            email <code>first.last@domain</code> is the same person as <code>First Last</code>, whatever the case.
-        </p>
+        <section-title>
+            <h2>Live repositories</h2>
+            <p>The live repositories whose manifest names this steward, the highest tier first.</p>
+        </section-title>
         <steward-repositories-grid>
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
@@ -57,62 +60,66 @@
     </section>
 
     <section id="compliance">
-        <h2>Pending compliance</h2>
-        <p class="section-intro">
-            The compliance frameworks still to assess on these repositories, each with the repositories where it is pending.
-        </p>
+        <section-title>
+            <h2>Pending compliance</h2>
+            <p>The compliance frameworks still to assess on these repositories, each with the repositories where it is pending.</p>
+        </section-title>
         <steward-compliance-grid>
             <skeleton-row></skeleton-row>
         </steward-compliance-grid>
     </section>
     </main>
 
-    <template id="summary-template">
-        <h2>{{ steward }}</h2>
-        <p data-tpl-if="written_as.length > 1">Written in the manifests as {{ written_as.join(', ') }}.</p>
-        <info-group>
-            <info-item>
-                <span class="label">Live repositories</span>
-                <span class="value">{{ repositories.length }}</span>
-            </info-item>
-            <info-item>
-                <span class="label">Tier 1 or 2</span>
-                <span class="value">{{ critical }}</span>
-            </info-item>
-            <info-item>
-                <span class="label">Known vulnerabilities shipped</span>
-                <span class="value">{{ vulnerabilities }}</span>
-            </info-item>
-            <info-item>
-                <span class="label">Outdated dependencies</span>
-                <span class="value">{{ outdated }}</span>
-            </info-item>
-        </info-group>
+    <template id="title-template">
+        <page-title>
+            <p class="eyebrow">Steward</p>
+            <h2>{{ steward }}</h2>
+            <p>
+                {{ looks_after }}
+                <span data-tpl-if="written_as.length > 1">Written in the manifests as {{ written_as.join(', ') }}; an email
+                <code>first.last@domain</code> is the same person as First Last, whatever the case.</span>
+            </p>
+        </page-title>
+    </template>
+
+    <template id="numbers-template">
+        <a data-tpl-each="self" data-tpl-var="n" data-tpl-href="n.href" data-tpl-class="n.state">
+            <strong>{{ n.figure }}</strong>
+            <span>{{ n.label }}</span>
+            <small>{{ n.note }}</small>
+        </a>
     </template>
 
     <template id="repositories-template">
         <p class="nothing" data-tpl-if="self.length == 0">No live repository names this steward.</p>
-        <table class="steward-repositories" data-tpl-if="self.length > 0">
+        <table class="listing stacks ranking" data-tpl-if="self.length > 0">
             <thead>
                 <tr>
-                    <th>Repository</th>
-                    <th>Tier</th>
-                    <th>Lifecycle</th>
-                    <th title="Known vulnerabilities in what the repository ships">Vulnerabilities</th>
-                    <th title="Known vulnerabilities in test, dev or build dependencies, which do not ship">Build and test only</th>
-                    <th>Outdated</th>
-                    <th>Last push</th>
+                    <th scope="col">Repository</th>
+                    <th scope="col">Tier</th>
+                    <th scope="col">Lifecycle</th>
+                    <th scope="col" title="Known vulnerabilities in what the repository ships">Shipped vulnerabilities</th>
+                    <th scope="col" class="number" title="Known vulnerabilities in test, dev or build dependencies, which do not ship">Build and test only</th>
+                    <th scope="col" class="number">Outdated</th>
+                    <th scope="col" class="number">Last push</th>
                 </tr>
             </thead>
             <tbody>
                 <tr data-tpl-each="self" data-tpl-var="r">
-                    <td><a data-tpl-href="r.href">{{ r.name }}</a></td>
-                    <td>{{ r.tier ?? 'unspecified' }}</td>
+                    <td class="repository"><a class="name" data-tpl-href="r.href">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></td>
+                    <td>{{ r.tier_text }}</td>
                     <td>{{ r.lifecycle ?? 'unspecified' }}</td>
-                    <td data-tpl-class-append="r.vulnerabilities == null ? 'unknown' : ''">{{ r.vulnerabilities ?? 'no data' }}</td>
-                    <td class="build-only" data-tpl-class-append="r.build_only_vulnerabilities == null ? 'unknown' : ''">{{ r.build_only_vulnerabilities ?? 'no data' }}</td>
-                    <td data-tpl-class-append="r.outdated == null ? 'unknown' : ''">{{ r.outdated ?? 'no data' }}</td>
-                    <td data-tpl-title="r.pushed.exact">{{ r.pushed.relative }}</td>
+                    <td class="vulnerabilities">
+                        <figure-bar data-tpl-if="r.vulnerabilities != null">
+                            <span class="figure" data-tpl-class-append="r.vulns_kind">{{ r.vulnerabilities }}</span>
+                            <vulnerability-bar aria-hidden="true"><span data-tpl-style="`--step: {r.vulns_step}`"></span></vulnerability-bar>
+                            <span class="cell-label">shipped</span>
+                        </figure-bar>
+                        <span class="unscanned" data-tpl-if="r.vulnerabilities == null">no data</span>
+                    </td>
+                    <td class="number"><span class="figure" data-tpl-if="r.build_only_vulnerabilities != null">{{ r.build_only_vulnerabilities }}</span><span class="unscanned" data-tpl-if="r.build_only_vulnerabilities == null">no data</span><span class="cell-label">build and test only</span></td>
+                    <td class="number"><span class="figure" data-tpl-if="r.outdated != null">{{ r.outdated }}</span><span class="unscanned" data-tpl-if="r.outdated == null">no data</span><span class="cell-label">outdated</span></td>
+                    <td class="number"><time data-tpl-datetime="r.pushed.iso" data-tpl-title="r.pushed.exact">{{ r.pushed.relative }}</time></td>
                 </tr>
             </tbody>
         </table>
@@ -121,27 +128,27 @@
     <template id="compliance-template">
         <p class="nothing" data-tpl-if="repositories == 0">No live repositories, so nothing pending.</p>
         <p class="nothing" data-tpl-if="repositories > 0 && pending.length == 0 && without_compliance.length == 0">Every framework is assessed on these repositories.</p>
-        <table class="steward-pending" data-tpl-if="pending.length > 0">
+        <table class="listing stacks" data-tpl-if="pending.length > 0">
             <thead>
                 <tr>
-                    <th>Framework</th>
-                    <th>Pending on</th>
+                    <th scope="col">Framework</th>
+                    <th scope="col">Pending on</th>
                 </tr>
             </thead>
             <tbody>
                 <tr data-tpl-each="pending" data-tpl-var="f">
-                    <td><strong>{{ f.label }}</strong></td>
+                    <td class="strong">{{ f.label }}</td>
                     <td>
                         <repository-links>
-                            <a data-tpl-each="f.repositories" data-tpl-var="r" data-tpl-href="r.href">{{ r.name }}</a>
+                            <a class="name" data-tpl-each="f.repositories" data-tpl-var="r" data-tpl-href="r.href">{{ r.name }}</a>
                         </repository-links>
                     </td>
                 </tr>
             </tbody>
         </table>
-        <h3 data-tpl-if="without_compliance.length > 0">Without a compliance block</h3>
-        <repository-links data-tpl-if="without_compliance.length > 0">
-            <a data-tpl-each="without_compliance" data-tpl-var="r" data-tpl-href="r.href">{{ r.name }}</a>
+        <repository-links class="without-compliance" data-tpl-if="without_compliance.length > 0">
+            <span>Without a compliance block:</span>
+            <a class="name" data-tpl-each="without_compliance" data-tpl-var="r" data-tpl-href="r.href">{{ r.name }}</a>
         </repository-links>
     </template>
 
@@ -164,7 +171,57 @@
             data_residency: 'Data residency',
             ads: 'ADS',
         };
+        const DETAILS = ['metrics-strip', '#repositories', '#compliance'];
         const linked = name => ({ name, href: repositoryHref(name) });
+        const counted = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+        const tierText = tier => tier ? tier.replace('tier', 'tier ') : 'unspecified';
+
+        /// The bar of a number of vulnerabilities, on the fixed scale of the other pages: a quarter from 1, half from
+        /// 10, three quarters from 50, full from 200.
+        const barStep = count => [1, 10, 50, 200].filter(threshold => count >= threshold).length;
+
+        const unknown = (href, label, note) => ({ href, label, note, figure: 'n/a', state: 'unknown' });
+        const known = (href, label, count, note) => ({ href, label, note, figure: String(count), state: count > 0 ? 'attention' : 'fine' });
+
+        /// A total over the repositories a scanner checked, and how many it did not check.
+        function scannedTotal(repositories, key, label, noteOf) {
+            const checked = repositories.filter(r => r[key] != null);
+            if (checked.length === 0) {
+                return unknown('#repositories', label, repositories.length > 0 ? 'not checked' : 'no live repository');
+            }
+            const total = checked.reduce((sum, r) => sum + r[key], 0);
+            const unchecked = repositories.length - checked.length;
+            const note = unchecked > 0 ? `${unchecked} of ${repositories.length} not checked` : noteOf(checked);
+            return known('#repositories', label, total, note);
+        }
+
+        function numbersOf(page, repositories) {
+            const critical = repositories.filter(r => r.tier === 'tier1' || r.tier === 'tier2').length;
+            const pendingPairs = page.pending.reduce((sum, f) => sum + f.repositories.length, 0);
+            const pendingLabels = page.pending.map(f => FRAMEWORK_LABELS[f.framework] ?? f.framework);
+            let pending = known('#compliance', 'Assessments pending', pendingPairs, pendingPairs > 0 ? pendingLabels.join(', ') : 'all assessed');
+            if (repositories.length > 0 && page.without_compliance.length === repositories.length) {
+                pending = unknown('#compliance', 'Assessments pending', 'no compliance declared');
+            }
+            return [
+                { href: '#repositories', label: 'Live repositories', figure: String(repositories.length), note: 'naming this steward', state: '' },
+                { href: '#repositories', label: 'Tier 1 or 2', figure: String(critical), note: 'carrying an SLA', state: '' },
+                scannedTotal(repositories, 'vulnerabilities', 'Shipped vulnerabilities', checked => {
+                    const buildOnly = checked.reduce((sum, r) => sum + (r.build_only_vulnerabilities ?? 0), 0);
+                    return `${buildOnly} more only in build and test`;
+                }),
+                scannedTotal(repositories, 'outdated', 'Outdated dependencies', checked => `in ${counted(checked.filter(r => r.outdated > 0).length, 'repository', 'repositories')}`),
+                pending,
+            ];
+        }
+
+        function looksAfterOf(repositories) {
+            const critical = repositories.filter(r => r.tier === 'tier1' || r.tier === 'tier2').length;
+            if (repositories.length === 0) {
+                return 'Named only by archived repositories.';
+            }
+            return `Looks after ${counted(repositories.length, 'live repository', 'live repositories')}, ${critical} of them tier 1 or 2.`;
+        }
 
         async function showSteward() {
             const steward = decodeURIComponent(window.location.hash.slice(1));
@@ -173,21 +230,23 @@
                 page = await http.get(`/api/stewards/${encodeURIComponent(steward)}`).fetchJson();
             } catch {
                 document.querySelector('header h1 .page').textContent = `/ ${steward || 'Steward'}`;
-                Templates.fromSelector('#not-found-template').withOverlay({ steward }).renderToSelector('steward-summary');
-                document.querySelector('steward-repositories-grid').replaceChildren();
-                document.querySelector('steward-compliance-grid').replaceChildren();
+                Templates.fromSelector('#not-found-template').withOverlay({ steward }).renderToSelector('steward-title');
+                DETAILS.forEach(s => document.querySelector(s).hidden = true);
                 return;
             }
+            DETAILS.forEach(s => document.querySelector(s).hidden = false);
             document.querySelector('header h1 .page').textContent = `/ ${page.steward}`;
             document.title = `Elaine - ${page.steward}`;
-            const repositories = page.repositories.map(r => ({ ...r, href: repositoryHref(r.name), pushed: { relative: relativeTime(r.pushed_at), exact: exactTime(r.pushed_at) } }));
-            const summary = {
-                ...page,
-                critical: repositories.filter(r => r.tier === 'tier1' || r.tier === 'tier2').length,
-                vulnerabilities: repositories.reduce((sum, r) => sum + (r.vulnerabilities ?? 0), 0),
-                outdated: repositories.reduce((sum, r) => sum + (r.outdated ?? 0), 0),
-            };
-            Templates.fromSelector('#summary-template').withOverlay(summary).renderToSelector('steward-summary');
+            const repositories = page.repositories.map(r => ({
+                ...r,
+                href: repositoryHref(r.name),
+                tier_text: tierText(r.tier),
+                vulns_kind: r.vulnerabilities > 0 ? 'found' : 'none',
+                vulns_step: barStep(r.vulnerabilities ?? 0),
+                pushed: { iso: r.pushed_at, relative: relativeTime(r.pushed_at), exact: exactTime(r.pushed_at) },
+            }));
+            Templates.fromSelector('#title-template').withOverlay({ ...page, looks_after: looksAfterOf(repositories) }).renderToSelector('steward-title');
+            Templates.fromSelector('#numbers-template').withOverlay(numbersOf(page, repositories)).renderToSelector('metrics-strip');
             Templates.fromSelector('#repositories-template').withOverlay(repositories).renderToSelector('steward-repositories-grid');
             Templates.fromSelector('#compliance-template').withOverlay({
                 repositories: repositories.length,
@@ -196,13 +255,15 @@
             }).renderToSelector('steward-compliance-grid');
         }
 
-        // The hash names the steward, so the section links scroll without changing it.
-        document.querySelector('header > nav:nth-of-type(2)').addEventListener('click', e => {
-            const link = e.target.closest('a');
-            if (!link) return;
-            e.preventDefault();
-            document.querySelector(link.hash)?.scrollIntoView();
-        });
+        // The hash names the steward, so the section links and the numbers scroll without changing it.
+        for (const links of document.querySelectorAll('header > nav:nth-of-type(2), metrics-strip')) {
+            links.addEventListener('click', e => {
+                const link = e.target.closest('a');
+                if (!link) return;
+                e.preventDefault();
+                document.querySelector(link.hash)?.scrollIntoView();
+            });
+        }
 
         window.addEventListener('hashchange', () => {
             window.scrollTo(0, 0);
