@@ -15,7 +15,7 @@ path = "src/main.rs"
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-serde-saphyr = "2.1.0"
+serde-saphyr = "2.2.0"
 schemars = { version = "1.2", features = ["derive"] }
 walkdir = "2.5"
 clap = { version = "4.6", features = ["derive"] }
@@ -28,16 +28,16 @@ axum = "0.8"
 tower-http = { version = "0.7", features = ["fs"] }
 ring = "0.17"
 base64 = "0.23"
-rust-embed = "8.13"
+rust-embed = "8.14"
 mime_guess = "2.0"
 tempfile = "3.27"
 tar = "0.4"
 flate2 = "1.1"
 regex = "1.13"
-toml = "1.1"
+toml = "1.2"
 axum-extra = { version = "0.12", features = ["query"] }
-lettre = { version = "0.11.24", default-features = false, features = ["builder", "serde", "smtp-transport", "tokio1-rustls", "ring", "rustls-platform-verifier"] }
-jiff = "1.0"
+lettre = { version = "0.11.25", default-features = false, features = ["builder", "serde", "smtp-transport", "tokio1-rustls", "ring", "rustls-platform-verifier"] }
+jiff = "1.1"
 
 [build-dependencies]
 schemars = { version = "1.2", features = ["derive"] }
