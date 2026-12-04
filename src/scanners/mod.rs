@@ -15,6 +15,7 @@ use crate::github::GithubRepository;
 use crate::sandbox::TarballSandbox;
 use crate::scanners::ansible::AnsibleScanner;
 use crate::scanners::docker::DockerScanner;
+pub use crate::scanners::elaine::CentralManifests;
 use crate::scanners::elaine::ElaineScanner;
 use crate::scanners::go::GoScanner;
 use crate::scanners::legopfa::LegopfaScanner;
@@ -96,6 +97,10 @@ pub struct RepoStats {
     pub description: Option<String>,
     //
     pub manifest: Option<crate::schema::ElaineManifest>,
+    /// The manifest comes from the central manifests repository, not from an `elaine.yaml` of the repository. Missing,
+    /// so false, in the scans of earlier releases.
+    #[serde(default)]
+    pub manifest_central: bool,
     //
     pub health: BTreeMap<ScannerKind, BTreeMap<String, CheckStatus>>,
     pub containers: Option<Vec<String>>,
@@ -145,6 +150,7 @@ impl RepoStats {
             private: repo.private,
             description: repo.description.clone(),
             manifest: None,
+            manifest_central: false,
             health: BTreeMap::new(),
             containers: None,
             ansible_confs: Vec::new(),
@@ -236,6 +242,7 @@ pub struct ScanContext<'a> {
     pub pb: Option<&'a ProgressBar>,
     pub client: &'a reqwest::Client,
     pub logs_dir: Option<&'a Path>,
+    pub central_manifests: &'a CentralManifests,
     opened_logs: RefCell<HashSet<String>>,
 }
 
@@ -366,7 +373,13 @@ pub trait Scanner {
     fn scan(&self, ctx: &ScanContext, stats: &mut RepoStats) -> anyhow::Result<()>;
 }
 
-pub fn scan_repository(repo: &GithubRepository, tarball_path: &Path, pb: Option<ProgressBar>, logs_dir: Option<&Path>) -> anyhow::Result<RepoStats> {
+pub fn scan_repository(
+    repo: &GithubRepository,
+    tarball_path: &Path,
+    central_manifests: &CentralManifests,
+    pb: Option<ProgressBar>,
+    logs_dir: Option<&Path>,
+) -> anyhow::Result<RepoStats> {
     if let Some(ref p) = pb {
         p.set_message(format!("[{}] Unpacking archive...", repo.name));
     }
@@ -406,6 +419,7 @@ pub fn scan_repository(repo: &GithubRepository, tarball_path: &Path, pb: Option<
         pb: pb.as_ref(),
         client: &client,
         logs_dir,
+        central_manifests,
         opened_logs: RefCell::new(HashSet::new()),
     };
     for scanner in &scanners {
@@ -459,6 +473,7 @@ mod tests {
             pb: None,
             client: &client,
             logs_dir: Some(dir.path()),
+            central_manifests: &CentralManifests::default(),
             opened_logs: RefCell::new(HashSet::new()),
         };
 
@@ -495,6 +510,7 @@ mod tests {
             pb: None,
             client: &client,
             logs_dir: Some(dir.path()),
+            central_manifests: &CentralManifests::default(),
             opened_logs: RefCell::new(HashSet::new()),
         };
         let out = ctx.run_logged("err-test", "sh", &["-c", "echo oops 1>&2"], dir.path()).unwrap();

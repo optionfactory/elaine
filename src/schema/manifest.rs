@@ -2,7 +2,7 @@ use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
 
 #[doc = "Root governance manifest for an Elaine-audited repository (`elaine.yaml`)."]
-#[derive(Debug, Deserialize, Serialize, Clone, JsonSchema)]
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ElaineManifest {
     #[doc = "Explicit schema version for manifest compatibility (must be 1)."]
@@ -183,7 +183,7 @@ pub enum Sensitivity {
 }
 
 #[doc = "Regulatory compliance and cybersecurity resilience specifications."]
-#[derive(Debug, Deserialize, Serialize, Clone, JsonSchema)]
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ComplianceManifest {
     #[doc = "DORA (Digital Operational Resilience Act) criticality tag."]
@@ -344,7 +344,7 @@ pub enum AdsResponsibility {
 }
 
 #[doc = "Environment-specific deployment configuration."]
-#[derive(Debug, Deserialize, Serialize, Clone, JsonSchema)]
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EnvironmentManifest {
     #[doc = "Target deployment environment."]

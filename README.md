@@ -44,6 +44,11 @@ Create an `elaine.conf.json` file in the directory where you run the tool:
 
 All fields except `organization` are optional: `data_dir` defaults to `data`, the server binds to `127.0.0.1:8000`, `github_token` can be set here or resolved from the environment, and omitting `login` serves the dashboard without authentication. Within `login` every field is required, `domain` included: without it any Google account would sign in. The file holds the tokens and the login secret: elaine refuses to start when every user of the machine can read it (its group may). What it writes in `data_dir` (the scan data, the images, the logs) is readable only by its own user: files 0600, directories 0700; `data_dir` itself is left as the deployment sets it. Unknown fields are refused.
 
+`manifests_repository` names the repository of the organization that holds the manifests of the repositories that
+cannot carry their own (see "Central manifests repository" under "Repository Manifests"). It defaults to
+`elaine-<organization>-manifests`, used only when the organization has a repository of that name; there is no setting
+that turns the central manifests off.
+
 The pages load nothing from elsewhere: `ftl` and `httpc` (from [fml](https://github.com/optionfactory/fml), version 9.0.0) are in `src/frontend/vendor/`, built into the binary and pinned by their hash in each page; updating fml means copying its two `dist` files there and updating the hashes. Every page carries a Content-Security-Policy that runs only the site's own scripts and, by their hash, the inline scripts of that page; every response says `nosniff` and sends no referrer, and the API is never cached.
 
 With `login`, the whole dashboard (pages, assets and API) requires a Google login of `domain`: the authorization code flow with PKCE, then a session cookie valid for 12 hours (`__Host-` prefixed), signed with a key generated at every start (a restart signs everyone out). Sign-ins and refused logins are logged with the email. Only `/favicon.svg` and the pushes to `/api/snapshot` stay public. The OAuth client needs one authorized redirect URI, `<public_url>/oidc/callback`; `/logout` signs out.
@@ -210,7 +215,7 @@ The three main phases in detail:
 
    When a check fails (tool missing, unparseable lockfile, OSV unreachable), the failure is recorded per repo and scanner, and the command's full output is kept in `data/stats/logs/<repo>/<scanner>.log`. The dashboard's Security page lists all failures and lets you inspect the logs.
 
-   A repository that did not change since its last scan, and whose checks all passed, is not unpacked again. Its dependencies are still checked against OSV at every scan, in one batch for all such repositories, from the list each scanner recorded at the last full scan (`data/stats/dependencies/<repo>.json`, kept on the scanning machine and never pushed): new advisories hit dependencies that did not change. For Maven the list comes from `anarchitect-dependencies.json`, written by anarchitect since 1.17; with an earlier anarchitect, the Maven vulnerabilities of an unchanged repository stay as the last full scan found them. If OSV cannot be reached, the repositories keep the vulnerabilities they had. A repository last scanned by a release whose scanners found things differently is scanned again in full, changed or not.
+   A repository that did not change since its last scan (its central manifest included), and whose checks all passed, is not unpacked again. Its dependencies are still checked against OSV at every scan, in one batch for all such repositories, from the list each scanner recorded at the last full scan (`data/stats/dependencies/<repo>.json`, kept on the scanning machine and never pushed): new advisories hit dependencies that did not change. For Maven the list comes from `anarchitect-dependencies.json`, written by anarchitect since 1.17; with an earlier anarchitect, the Maven vulnerabilities of an unchanged repository stay as the last full scan found them. If OSV cannot be reached, the repositories keep the vulnerabilities they had. A repository last scanned by a release whose scanners found things differently is scanned again in full, changed or not.
 
 3. **Serve:** Launch the embedded Axum web server to view the aggregated statistics in a browser dashboard. Pass `--dev` to serve frontend assets from `./src/frontend/` instead of the embedded binary.
 
@@ -266,6 +271,46 @@ Only `schema_version` and `name` are required; every other field is optional. Co
 > — Elaine, on compliance fields still set to `pending-assessment`.
 
 Adding the comment above as the first line of the file enables autocompletion and validation in IDEs with YAML language server support. Run `elaine init` to generate a stub.
+
+### Central manifests repository
+
+Some repositories cannot carry an `elaine.yaml`, or should not: a fork of an upstream project, a repository of a
+customer, any repository where a file of elaine is unwanted. Their manifests can live in one repository of the
+organization: `elaine-<organization>-manifests` (`elaine-your-organization-manifests` for the configuration above), or
+the one `manifests_repository` names in `elaine.conf.json`:
+
+```json
+{
+  "organization": "your-organization",
+  "manifests_repository": "elaine-manifests"
+}
+```
+
+Without `manifests_repository`, a scan of an organization without a repository of the default name has no central
+manifests and says nothing about it; with it, a repository missing from the synced ones is said on the console, and the
+scan goes on without central manifests. There is no setting that turns them off: `null` is the same as leaving the field
+out, so whoever creates a repository of the default name starts the central manifests.
+
+In that repository, the file `elaine-<name>.yaml` at the root is the manifest of the repository `<name>`, in the same
+schema as `elaine.yaml`: `elaine-billing.yaml` for `billing`, `elaine-elaine-manifests.yaml` for `elaine-manifests`.
+`<name>` is what remains of the file name without the first `elaine-` and the final `.yaml`, and must be the name of the
+repository exactly, case included. The prefix keeps the central files apart from the repository's own `elaine.yaml` and
+from any other YAML file at the root, with no directory to remember. Only files directly at the root count, and only
+with the `.yaml` extension (not `.yml`); the root `elaine.yaml` stays the manifest of the manifests repository itself,
+and any other file is ignored. Only the manifests repository is read for these files: an `elaine-<name>.yaml` in any
+other repository means nothing. `scan` reads them from the archive `sync` downloads, once
+per scan; when that archive is missing, it says so and scans as if there were no central manifests.
+
+An `elaine.yaml` in the repository wins whole: the central file is ignored, no field is merged, and the repository shows
+a failed `elaine`/`central-manifest` check until one of the two is removed. A central file that does not parse leaves
+the repository without manifest, with a failed `elaine`/`manifest` check that names the file. A central file that names
+no repository of the organization (a misspelled name, a repository renamed or deleted since) is listed by a failed
+`elaine`/`orphan-manifests` check of the manifests repository, checked again whenever the manifests repository changes
+and at every scan while such a file is there.
+The repository page says when a manifest comes from the central repository.
+
+A change of a central file makes its repository be scanned again in full at the next scan, even when the repository
+itself did not change.
 
 ### Process Supervision (`pinch.yaml`)
 

@@ -142,6 +142,9 @@
 
     <template id="manifest-template">
         <p class="nothing" data-tpl-if="!manifest">No manifest: this repository has no <code>elaine.yaml</code>, so it declares nothing.</p>
+        <p class="section-intro" data-tpl-if="manifest_central">
+            Declared in the central manifests repository: this repository has no <code>elaine.yaml</code> of its own.
+        </p>
         <info-group data-tpl-if="manifest">
             <info-item>
                 <span class="label">Type</span>

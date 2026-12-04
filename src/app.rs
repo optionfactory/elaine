@@ -1,6 +1,7 @@
 use crate::config::Config;
 use crate::github::{GithubClient, GithubRepository};
 use crate::repo_cache::RepositoryStore;
+use crate::scanners::CentralManifests;
 use crate::server::aggregates::Aggregates;
 use crate::server::{AppState, CacheData, DashboardStats};
 use crate::stats::StatsStore;
@@ -289,9 +290,10 @@ impl Elaine {
         let repos = self.repositories.load_all_metadata()?;
         let current_repo_names: HashSet<&str> = repos.keys().map(|s| s.as_str()).collect();
         self.stats.clean_orphans(&current_repo_names)?;
+        let central_manifests = Arc::new(self.load_central_manifests(&current_repo_names));
         let unchanged: Vec<String> = repos
             .values()
-            .filter(|r| self.stats.is_scan_fresh(&r.name, &r.updated_at, &r.pushed_at))
+            .filter(|r| self.stats.is_scan_fresh(&r.name, &r.updated_at, &r.pushed_at, &central_manifests))
             .map(|r| r.name.clone())
             .collect();
         let total = repos.len() as u64;
@@ -321,12 +323,13 @@ impl Elaine {
             let sem = Arc::clone(&sem);
             let multiprogress = multiprogress.clone();
             let pb = pb.clone();
+            let central_manifests = Arc::clone(&central_manifests);
 
             tasks.push(tokio::spawn(async move {
                 let _permit = sem.acquire().await.expect("semaphore closed");
                 let repo_name = repo.name.clone();
 
-                if data_store.is_scan_fresh(&repo_name, &repo.updated_at, &repo.pushed_at) {
+                if data_store.is_scan_fresh(&repo_name, &repo.updated_at, &repo.pushed_at, &central_manifests) {
                     crate::progress::advance(&pb, "repositories scanned");
                     return Ok(());
                 }
@@ -345,7 +348,7 @@ impl Elaine {
                 let result: anyhow::Result<crate::scanners::RepoStats> = if tar_path.exists() {
                     let pb_clone = task_pb.clone();
                     let logs_dir = data_store.repo_logs_dir(&repo_name);
-                    tokio::task::spawn_blocking(move || crate::scanners::scan_repository(&repo, &tar_path, Some(pb_clone), Some(&logs_dir)))
+                    tokio::task::spawn_blocking(move || crate::scanners::scan_repository(&repo, &tar_path, &central_manifests, Some(pb_clone), Some(&logs_dir)))
                         .await
                         .context("scanner task failed")?
                 } else {
@@ -400,6 +403,31 @@ impl Elaine {
             anyhow::bail!("scan completed with failures");
         }
         Ok(())
+    }
+
+    /// Empty when the manifests repository does not exist (said on the console only when `manifests_repository` names
+    /// it), and when its archive is missing or cannot be read (said on the console): the repositories are then scanned
+    /// as if it declared nothing.
+    fn load_central_manifests(&self, repository_names: &HashSet<&str>) -> CentralManifests {
+        let repository = self.config.manifests_repository_name();
+        if !repository_names.contains(repository.as_str()) {
+            if self.config.manifests_repository.is_some() {
+                eprintln!("🔥 The manifests repository '{repository}' is not among the synced repositories: scanning without central manifests.");
+            }
+            return CentralManifests::default();
+        }
+        let tarball = self.repositories.tarball_path(&repository);
+        if !tarball.exists() {
+            eprintln!("🔥 The archive of the manifests repository '{repository}' is missing: scanning without central manifests.");
+            return CentralManifests::default();
+        }
+        match CentralManifests::load(&repository, &tarball, repository_names) {
+            Ok(central_manifests) => central_manifests,
+            Err(e) => {
+                eprintln!("🔥 The archive of the manifests repository '{repository}' cannot be read, scanning without central manifests: {e:#}");
+                CentralManifests::default()
+            }
+        }
     }
 
     /// The repositories skipped because they did not change are checked again against OSV with the dependencies their

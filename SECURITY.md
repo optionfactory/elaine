@@ -13,8 +13,11 @@ build tools; `serve` runs on a server, receives the results by push and shows th
 login. This document is about `serve`.
 
 **The repositories are trusted.** Their content, `elaine.yaml` included, is written by the organization's own
-developers: elaine reports what a manifest declares (stewards, tiers, compliance answers) and does not verify it. What
-that trust covers on `serve`: manifest text, names, descriptions, dependency names and scanner output are shown to
+developers: elaine reports what a manifest declares (stewards, tiers, compliance answers) and does not verify it. The
+manifests repository (`manifests_repository`, by default `elaine-<organization>-manifests`) is trusted the same way:
+whoever writes to it declares the manifest of every repository that has none of its own. A manifest decides more than
+what is shown: a lifecycle of `prototype` or `end-of-life` takes the repository out of the alert mails. What that trust
+covers on `serve`: manifest text, names, descriptions, dependency names and scanner output are shown to
 every employee and sent in the alert mails, always as text (template text nodes, `textContent` for the logs, escaped
 in the mails), so an author can mislead but cannot inject markup.
 
@@ -42,6 +45,7 @@ in the mails), so an author can mislead but cannot inject markup.
 | An employee signed in with an account of `login.domain` | read everything above, for every repository, private ones included, and every scanner log: there are no roles | change anything: the dashboard has no write operation |
 | Whoever holds the push token, the scanning machine | replace everything the dashboard shows and every log; decide what the alert mails say and whether they are sent | read back what the server holds; write outside `data_dir` (log names are checked); push more than 16 MB gzipped or 256 MB unzipped; link a repository outside `https://github.com/<organization>/`; mail more than 200 entries at once; sign in |
 | A repository author | write any manifest, which elaine shows as declared | inject markup in the pages or the mails |
+| Whoever can write to the manifests repository, or create `elaine-<organization>-manifests` when no such repository exists yet | declare the manifest of every repository that has none of its own | replace the `elaine.yaml` of a repository, which always wins; hide that a manifest is declared centrally: the repository page says so; inject markup: the content is shown as text like any manifest |
 | The reverse proxy | see in clear the session cookies, the push token and all data; it ends TLS | (it is trusted: `serve` speaks plain HTTP, trusts no forwarded header, and builds the login redirect from `public_url`) |
 | Google, as the identity provider | sign in whoever controls an account of the Workspace domain, or the domain itself | sign in an account outside `login.domain`: `domain` is required, and the `hd` claim of the ID token must match it |
 | The mail relay, and the mailbox | read the repository names, the dependency and image names with their advisories, and the address of the dashboard | (STARTTLS with a verified certificate is required, except to a relay on loopback; the relay takes the mail without credentials, by the address of the server) |

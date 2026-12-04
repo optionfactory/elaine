@@ -78,6 +78,19 @@ pub struct Config {
     /// anonymously: enough for its public images, within the rate limit it gives to an address.
     #[serde(default)]
     pub registries: std::collections::BTreeMap<String, RegistryLogin>,
+    /// A repository of the organization whose root file `elaine-<name>.yaml` is the manifest of the repository `<name>`
+    /// when that repository has no `elaine.yaml` of its own. No other repository is read for these files. Without it,
+    /// `elaine-<organization>-manifests`, when there is such a repository.
+    pub manifests_repository: Option<String>,
+}
+
+impl Config {
+    /// `manifests_repository`, or `elaine-<organization>-manifests`.
+    pub fn manifests_repository_name(&self) -> String {
+        self.manifests_repository
+            .clone()
+            .unwrap_or_else(|| format!("elaine-{}-manifests", self.organization))
+    }
 }
 
 fn default_data_dir() -> std::path::PathBuf {
@@ -92,5 +105,13 @@ mod tests {
     fn data_dir_defaults_to_data() {
         let config: Config = serde_json::from_str(r#"{ "organization": "acme" }"#).unwrap();
         assert_eq!(config.data_dir, std::path::PathBuf::from("data"));
+    }
+
+    #[test]
+    fn the_manifests_repository_is_named_after_the_organization_unless_configured() {
+        let default: Config = serde_json::from_str(r#"{ "organization": "acme" }"#).unwrap();
+        let configured: Config = serde_json::from_str(r#"{ "organization": "acme", "manifests_repository": "manifests" }"#).unwrap();
+        assert_eq!(default.manifests_repository_name(), "elaine-acme-manifests");
+        assert_eq!(configured.manifests_repository_name(), "manifests");
     }
 }
