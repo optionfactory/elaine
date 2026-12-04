@@ -65,6 +65,9 @@ class InfiniteScroller {
                 this.observer.unobserve(this.sentinel);
             } else {
                 this.template.withOverlay(batch).appendTo(this.grid);
+                // the observer reports only changes: observing again reports a sentinel still in view, so short rows keep loading
+                this.observer.unobserve(this.sentinel);
+                this.observer.observe(this.sentinel);
             }
         } catch (e) {
             if (iterator !== this.iterator) return;
