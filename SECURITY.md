@@ -54,7 +54,7 @@ names and scanner output are shown to every employee and sent in the alert mails
 | Other users of the server | reach the loopback port, where the same login and token apply | read the data or the settings, given the modes above |
 
 The pages load nothing from elsewhere: the two script libraries (`ftl` and `httpc`) are built into the binary, pinned
-by their hash; the three fonts (Space Grotesk, Plus Jakarta Sans and JetBrains Mono, under the SIL Open Font License,
+by their hash; the three fonts (Space Grotesk, Inter and JetBrains Mono, under the SIL Open Font License,
 taken from Google Fonts) are built into the binary too. Every page carries a Content-Security-Policy that runs only the site's own scripts
 and, by their hash, the inline scripts of that very page, and takes fonts only from the site; every response says
 `nosniff` and sends no referrer; the API is never cached; the pages cannot be framed.
