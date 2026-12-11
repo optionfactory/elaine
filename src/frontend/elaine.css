@@ -256,11 +256,13 @@ body>header {
         flex-wrap: wrap;
         gap: 0 1.5rem;
 
-        /* five pages in one row across a phone, scrolling rather than wrapping where even that is too narrow */
+        /* on a phone the pages are a row of their own under the mark and the sign-out, scrolling rather than wrapping
+           where they do not fit */
         @media (max-width: 600px) {
+            order: 3;
+            flex-basis: 100%;
             flex-wrap: nowrap;
-            justify-content: space-between;
-            column-gap: 0.5rem;
+            column-gap: 1.25rem;
             overflow-x: auto;
             scrollbar-width: none;
         }
@@ -274,10 +276,6 @@ body>header {
             font-size: 0.9375rem;
             color: var(--text-secondary);
             text-decoration: none;
-
-            @media (max-width: 600px) {
-                font-size: 0.8125rem;
-            }
 
             &:hover {
                 color: var(--text);
@@ -319,7 +317,15 @@ body>header {
         /* the separator runs across the whole header, beyond the gutters */
         border-image: linear-gradient(var(--border), var(--border)) 1 0 0 / 1px 0 0 / 0 100vmax;
 
+        @media (max-width: 600px) {
+            order: 4;
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+
         a {
+            flex: none;
             padding: 0.125rem 0;
             font-size: 0.8125rem;
             font-weight: 500;

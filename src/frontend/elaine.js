@@ -182,10 +182,25 @@ function setupNavSpy() {
         for (const entry of entries) {
             if (!entry.isIntersecting) continue;
             navLinks.forEach(a => a.classList.toggle('active', a.hash === `#${entry.target.id}`));
+            bringIntoRow(document.querySelector('header > nav:nth-of-type(2) a.active'));
         }
     }, { rootMargin: '-10% 0px -80% 0px' });
     sections.forEach(s => s && spy.observe(s));
 }
+
+/// On a phone the links of a row of the top bar do not all fit and the row scrolls: this one goes to its middle, unless
+/// it is already in view.
+function bringIntoRow(link) {
+    if (!link) return;
+    const row = link.parentElement;
+    const left = link.offsetLeft - row.offsetLeft;
+    if (left < row.scrollLeft || left + link.offsetWidth > row.scrollLeft + row.clientWidth) {
+        row.scrollLeft = left - (row.clientWidth - link.offsetWidth) / 2;
+    }
+}
+
+// once the fonts are in: before, the row is as wide as its fallback font makes it
+document.fonts.ready.then(() => bringIntoRow(document.querySelector('body > header > nav a[aria-current="page"]')));
 
 /// Hides the rows of the table in `selector` past the first `count` behind a "show all" button; a table in a
 /// scroll-box counts, the tables nested deeper (the details of an image) do not.
