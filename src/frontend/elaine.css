@@ -217,7 +217,7 @@ body>header {
         gap: 0.5rem;
         min-width: 0;
         max-width: 100%;
-        padding: 0.75rem 0;
+        padding: 1rem 0;
         font-size: 1.25rem;
         line-height: 1.2;
         color: var(--text);
@@ -252,6 +252,7 @@ body>header {
     &>nav:nth-of-type(1) {
         display: flex;
         flex: 1 1 auto;
+        align-self: stretch;
         flex-wrap: wrap;
         gap: 0 1.5rem;
 
@@ -265,10 +266,12 @@ body>header {
         }
 
         a {
+            display: flex;
             flex: none;
+            align-items: center;
             padding: 0.625rem 0;
             border-bottom: 2px solid transparent;
-            font-size: 0.875rem;
+            font-size: 0.9375rem;
             color: var(--text-secondary);
             text-decoration: none;
 
