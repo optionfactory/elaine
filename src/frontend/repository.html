@@ -25,7 +25,7 @@
 
 <body>
     <header>
-        <h1><a href="./" title="Home"><img class="brand-icon" src="favicon.svg" alt="">Elaine</a> <span class="page">/ Repository</span></h1>
+        <a class="brand" href="./" title="Home"><img class="brand-icon" src="favicon.svg" alt="">Elaine</a>
         <nav aria-label="Pages">
             <a href="attention.html">Attention</a>
             <a href="index.html" aria-current="true">Repositories</a>
@@ -149,7 +149,7 @@
     <template id="title-template">
         <page-title>
             <p class="eyebrow">{{ eyebrow }}</p>
-            <h2>{{ name }}</h2>
+            <h1>{{ name }}</h1>
             <p>
                 {{ description_text }}
                 {{ kind }}, created <time data-tpl-datetime="created.iso" data-tpl-title="created.exact">{{ created.relative }}</time>,
@@ -629,7 +629,6 @@
 
         async function showRepository() {
             const name = decodeURIComponent(window.location.hash.slice(1));
-            document.querySelector('header h1 .page').textContent = `/ ${name || 'Repository'}`;
             document.title = `Elaine - ${name || 'Repository'}`;
             let project;
             try {

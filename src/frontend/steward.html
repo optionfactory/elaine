@@ -25,7 +25,7 @@
 
 <body>
     <header>
-        <h1><a href="./" title="Home"><img class="brand-icon" src="favicon.svg" alt="">Elaine</a> <span class="page">/ Steward</span></h1>
+        <a class="brand" href="./" title="Home"><img class="brand-icon" src="favicon.svg" alt="">Elaine</a>
         <nav aria-label="Pages">
             <a href="attention.html">Attention</a>
             <a href="index.html">Repositories</a>
@@ -74,7 +74,7 @@
     <template id="title-template">
         <page-title>
             <p class="eyebrow">Steward</p>
-            <h2>{{ steward }}</h2>
+            <h1>{{ steward }}</h1>
             <p>
                 {{ looks_after }}
                 <span data-tpl-if="written_as.length > 1">Written in the manifests as {{ written_as.join(', ') }}; an email
@@ -230,13 +230,11 @@
             try {
                 page = await http.get(`/api/stewards/${encodeURIComponent(steward)}`).fetchJson();
             } catch {
-                document.querySelector('header h1 .page').textContent = `/ ${steward || 'Steward'}`;
                 Templates.fromSelector('#not-found-template').withOverlay({ steward }).renderToSelector('steward-title');
                 DETAILS.forEach(s => document.querySelector(s).hidden = true);
                 return;
             }
             DETAILS.forEach(s => document.querySelector(s).hidden = false);
-            document.querySelector('header h1 .page').textContent = `/ ${page.steward}`;
             document.title = `Elaine - ${page.steward}`;
             const repositories = page.repositories.map(r => ({
                 ...r,

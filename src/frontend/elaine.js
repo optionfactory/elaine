@@ -140,7 +140,7 @@ class Dialog {
         host.innerHTML = `
             <dialog>
                 <header>
-                    <h1></h1>
+                    <h2></h2>
                     <button type="button" aria-label="Close">&times;</button>
                 </header>
                 <div></div>
@@ -148,7 +148,7 @@ class Dialog {
         `;
         const root = host.querySelector('dialog');
         this.el = root;
-        this.titleEl = root.querySelector('header h1');
+        this.titleEl = root.querySelector('header h2');
         this.contentEl = root.querySelector('div');
         root.querySelector('header button').addEventListener('click', () => this.close());
         document.body.appendChild(root);
