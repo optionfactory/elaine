@@ -223,6 +223,15 @@ body>header {
         color: var(--text);
         white-space: nowrap;
 
+        a {
+            display: flex;
+            flex: none;
+            align-items: center;
+            gap: 0.5rem;
+            color: inherit;
+            text-decoration: none;
+        }
+
         .brand-icon {
             flex: none;
             width: 1.1em;
