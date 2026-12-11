@@ -532,7 +532,7 @@ impl<'a> Mail<'a> {
              <tr><td style=\"background:{DARK};border-radius:20px 20px 0 0;padding:24px;\">\
              <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">\n\
              <tr><td style=\"font-size:18px;line-height:1.4;font-weight:600;color:{ON_DARK};white-space:nowrap;\">\
-             <span style=\"font-family:{MONO};font-weight:600;color:{MARK};padding-right:8px;\">{{}}</span>Elaine</td></tr>\n\
+             <span style=\"font-family:{MONO};font-size:16px;color:{MARK};vertical-align:1px;padding-right:8px;\">{{}}</span>Elaine</td></tr>\n\
              <tr><td style=\"padding-top:24px;font-size:12px;line-height:1.5;font-weight:600;letter-spacing:0.12em;\
              text-transform:uppercase;color:{DARK_ORANGE};\">New since the last scan</td></tr>\n\
              <tr><td style=\"padding-top:8px;font-size:26px;line-height:1.2;font-weight:600;color:{ON_DARK};\">{}</td></tr>\n\
