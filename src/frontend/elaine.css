@@ -68,7 +68,7 @@
     --danger: var(--orange-text);
 
     /* behind orange text: a tint on dark; on light any tint takes #C2441A under 4.5:1, so an outline instead */
-    --orange-tint: color-mix(in srgb, var(--orange) 15%, var(--card));
+    --orange-tint: color-mix(in srgb, var(--orange) 10%, var(--card));
     --orange-edge: transparent;
 
     --surface-hover: color-mix(in srgb, var(--ink) 4%, var(--card));
@@ -165,10 +165,14 @@ body {
     min-height: 100vh;
 
     &>main {
-        max-width: 75rem;
+        max-width: 77.5rem;
         width: 100%;
         margin: 0 auto;
-        padding: 1rem;
+        padding: 1rem 2rem 2rem;
+
+        @media (max-width: 600px) {
+            padding: 1rem;
+        }
 
         &>* {
             min-width: 0;
@@ -192,9 +196,13 @@ pre {
     font-family: var(--font-mono);
 }
 
+code {
+    font-size: 0.9em;
+}
+
 /* Top bar: the mark, the pages, the sign-out and, on the pages that have them, the sections */
 body>header {
-    --gutter: max(1rem, calc((100% - 75rem) / 2 + 1rem));
+    --gutter: max(2rem, calc((100% - 77.5rem) / 2 + 2rem));
     position: sticky;
     top: 0;
     z-index: 10;
@@ -208,6 +216,7 @@ body>header {
     border-bottom: 1px solid var(--border);
 
     @media (max-width: 600px) {
+        --gutter: 1rem;
         column-gap: 1.25rem;
     }
 
@@ -281,7 +290,7 @@ body>header {
                 color: var(--text);
             }
 
-            &[aria-current="page"] {
+            &[aria-current] {
                 color: var(--text);
                 border-bottom-color: var(--blue);
             }
@@ -458,7 +467,7 @@ tag {
     background: color-mix(in srgb, var(--divider) 60%, var(--card-bg));
     color: var(--text);
     border-radius: var(--radius-pill);
-    font-size: 0.8rem;
+    font-size: 0.8125rem;
     font-family: var(--font-mono);
 
     &.dashed {
@@ -519,6 +528,7 @@ error-box {
     border: 1px solid var(--orange);
     color: var(--text);
     border-radius: var(--radius-control);
+    font-size: 0.875rem;
 }
 
 /* Loading spinner */
@@ -631,7 +641,7 @@ tooltip {
         box-shadow: var(--shadow);
         transition: opacity 0.2s ease, visibility 0.2s ease;
         color: var(--text);
-        font-size: 0.8rem;
+        font-size: 0.8125rem;
         line-height: 1.5;
         pointer-events: none;
     }
@@ -680,7 +690,7 @@ info {
     background: var(--card-bg);
     color: var(--text-muted);
     font-size: 0.75rem;
-    font-weight: 700;
+    font-weight: 600;
     cursor: help;
     user-select: none;
 }
@@ -737,7 +747,7 @@ dialog {
     >div {
         margin: 0;
         padding: 1rem;
-        font-size: 0.8rem;
+        font-size: 0.8125rem;
         font-family: var(--font-mono);
         line-height: 1.4;
         overflow: auto;
@@ -1106,9 +1116,9 @@ filter-group {
     }
 
     .group-label {
-        font-size: 0.6875rem;
+        font-size: 0.75rem;
         font-weight: 600;
-        letter-spacing: 1.5px;
+        letter-spacing: 0.1em;
         text-transform: uppercase;
         color: var(--text-muted);
     }
@@ -1219,7 +1229,7 @@ active-filters {
         }
 
         &:hover {
-            background: color-mix(in srgb, var(--blue) 80%, var(--ink));
+            background: #1A47B0;
         }
     }
 
@@ -1239,7 +1249,7 @@ active-filters {
     }
 }
 
-:is(metrics-strip a, filter-bar button, filter-bar input, filter-panel button, active-filters button, table.repositories a):focus-visible {
+:focus-visible {
     outline: 2px solid var(--primary);
     outline-offset: 2px;
 }
@@ -1263,13 +1273,13 @@ table:is(.repositories, .listing) {
         background: none;
         border: 0;
         color: var(--text-muted);
-        font-size: 0.6875rem;
-        letter-spacing: 1.5px;
+        font-size: 0.75rem;
+        letter-spacing: 0.1em;
     }
 
     td {
         align-content: start;
-        padding: 0.875rem 0.75rem;
+        padding: 0.75rem;
         background: none;
         border: 0;
         color: var(--text-secondary);
@@ -1565,7 +1575,7 @@ table.repositories {
 }
 
 exception-pill {
-    padding: 0.0625rem 0.625rem;
+    padding: 0.125rem 0.625rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-pill);
     color: var(--text-secondary);
@@ -1793,10 +1803,12 @@ section-title {
 
         a {
             color: var(--primary);
-            text-decoration: none;
+            text-decoration: underline;
+            text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+            text-underline-offset: 3px;
 
             &:hover {
-                text-decoration: underline;
+                text-decoration-color: currentColor;
             }
         }
     }
@@ -1821,12 +1833,12 @@ risk-matrix {
 
     [role="table"] {
         display: grid;
-        grid-template-columns: 5.5rem repeat(8, minmax(0, 1fr)) 6rem;
+        grid-template-columns: 5.5rem repeat(8, minmax(min-content, 1fr)) 6rem;
         gap: 6px;
         min-width: 900px;
 
         @media (max-width: 640px) {
-            grid-template-columns: 4.5rem repeat(8, minmax(0, 1fr)) 6rem;
+            grid-template-columns: 4.5rem repeat(8, minmax(min-content, 1fr)) 6rem;
             min-width: 860px;
         }
     }
@@ -1840,9 +1852,9 @@ risk-matrix {
         display: flex;
         align-items: center;
         padding: 0.625rem 0.75rem;
-        font-size: 0.6875rem;
-        font-weight: 500;
-        letter-spacing: 1.5px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        letter-spacing: 0.1em;
         text-transform: uppercase;
         color: var(--text-muted);
     }
@@ -1908,7 +1920,7 @@ risk-matrix {
 
     small {
         font-family: var(--font-mono);
-        font-size: 0.6875rem;
+        font-size: 0.75rem;
         color: var(--text-secondary);
         white-space: nowrap;
     }
@@ -1977,10 +1989,12 @@ risk-legend {
 
     a {
         color: var(--primary);
-        text-decoration: none;
+        text-decoration: underline;
+        text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+        text-underline-offset: 3px;
 
         &:hover {
-            text-decoration: underline;
+            text-decoration-color: currentColor;
         }
     }
 }
@@ -2009,20 +2023,17 @@ repository-title {
         margin: 0;
 
         h2 {
-            font-size: 2.5rem;
             overflow-wrap: anywhere;
-
-            @media (max-width: 640px) {
-                font-size: 1.75rem;
-            }
         }
 
         a {
             color: var(--primary);
-            text-decoration: none;
+            text-decoration: underline;
+            text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+            text-underline-offset: 3px;
 
             &:hover {
-                text-decoration: underline;
+                text-decoration-color: currentColor;
             }
         }
     }
@@ -2560,7 +2571,7 @@ since-last-push {
 }
 
 main section h3 {
-    font-size: 0.8rem;
+    font-size: 0.8125rem;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;

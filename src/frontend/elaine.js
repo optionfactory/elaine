@@ -59,7 +59,7 @@ class InfiniteScroller {
             if (iterator !== this.iterator) return;
 
             if (batch.length === 0 && this.grid.children.length === 0) {
-                this.grid.innerHTML = '<error-box>No matching repositories found.</error-box>';
+                this.grid.innerHTML = '';
                 this.observer.unobserve(this.sentinel);
             } else if (batch.length === 0) {
                 this.observer.unobserve(this.sentinel);
@@ -200,7 +200,7 @@ function bringIntoRow(link) {
 }
 
 // once the fonts are in: before, the row is as wide as its fallback font makes it
-document.fonts.ready.then(() => bringIntoRow(document.querySelector('body > header > nav a[aria-current="page"]')));
+document.fonts.ready.then(() => bringIntoRow(document.querySelector('body > header > nav a[aria-current]')));
 
 /// Hides the rows of the table in `selector` past the first `count` behind a "show all" button; a table in a
 /// scroll-box counts, the tables nested deeper (the details of an image) do not.
