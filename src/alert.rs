@@ -527,8 +527,8 @@ impl<'a> Mail<'a> {
              <body style=\"margin:0;padding:0;background:{PAGE};\">\n\
              <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background:{PAGE};\">\
              <tr><td align=\"center\" style=\"padding:24px 12px 32px;\">\n\
-             <table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" \
-             style=\"width:100%;max-width:600px;font-family:{FONT};font-size:15px;line-height:1.5;color:{INK};\">\n\
+             <table role=\"presentation\" width=\"720\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" \
+             style=\"width:100%;max-width:720px;font-family:{FONT};font-size:15px;line-height:1.5;color:{INK};\">\n\
              <tr><td style=\"background:{DARK};border-radius:20px 20px 0 0;padding:24px;\">\
              <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">\n\
              <tr><td style=\"font-size:18px;line-height:1.4;font-weight:600;color:{ON_DARK};white-space:nowrap;\">\
