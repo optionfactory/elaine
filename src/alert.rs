@@ -293,6 +293,17 @@ impl Touched<'_> {
     }
 }
 
+/// One entry of a repository in the mail: the packages, each with its version, that one advisory hits in the same place.
+struct Finding<'a> {
+    /// `None` for the repository's own dependencies.
+    image: Option<&'a str>,
+    packages: Vec<(&'a str, &'a str)>,
+    advisory: &'a str,
+    /// The scanner for a dependency; for an image, `image` and the severity.
+    found_by: String,
+    fixed_in: Option<&'a str>,
+}
+
 /// What one mail says: the new vulnerabilities by repository, the most important repository first, and the numbers
 /// over them.
 struct Mail<'a> {
@@ -421,26 +432,35 @@ impl<'a> Mail<'a> {
         numbers
     }
 
-    /// The vulnerabilities of an image name what runs them and how they go: the image, the severity, the fixed version.
-    fn image_findings(&self, t: &Touched) -> Vec<(String, &'a str, String)> {
-        t.found_in_images
-            .iter()
-            .map(|&index| {
-                let hit = &self.found_in_images[index];
-                let what = format!("{} · {} {}", hit.image, hit.vuln.package, hit.vuln.version);
-                let how = format!("image, {}, fixed in {}", label(&hit.vuln.severity), hit.vuln.fixed_in);
-                (what, hit.vuln.vuln_id.as_str(), how)
-            })
-            .collect()
-    }
-
-    /// Every finding of a repository as three texts: the package and version, the advisory, and where it was found.
-    fn findings(&self, t: &Touched<'a>) -> Vec<(String, &'a str, String)> {
+    /// The new vulnerabilities of a repository, its own dependencies first, one finding for the packages that share the
+    /// image, the advisory, the severity and the fix: a base image brings the same advisory in several of its packages.
+    fn findings(&self, t: &Touched<'a>) -> Vec<Finding<'a>> {
         let in_dependencies = t.found.iter().map(|vuln| {
             let scanner = vuln.scanner.as_ref().map(label).unwrap_or_default();
-            (format!("{} {}", vuln.artifact, vuln.version), vuln.vuln_id.as_str(), scanner)
+            (None, (vuln.artifact.as_str(), vuln.version.as_str()), vuln.vuln_id.as_str(), scanner, None)
         });
-        in_dependencies.chain(self.image_findings(t)).collect()
+        let images: &'a [NewImageVulnerability<'a>] = self.found_in_images;
+        let in_images = t.found_in_images.iter().map(|&index| {
+            let hit = &images[index];
+            let package = (hit.vuln.package.as_str(), hit.vuln.version.as_str());
+            let found_by = format!("image, {}", label(&hit.vuln.severity));
+            (Some(hit.image), package, hit.vuln.vuln_id.as_str(), found_by, Some(hit.vuln.fixed_in.as_str()))
+        });
+        let mut findings: Vec<Finding<'a>> = Vec::new();
+        for (image, package, advisory, found_by, fixed_in) in in_dependencies.chain(in_images) {
+            let same = |f: &&mut Finding| f.image == image && f.advisory == advisory && f.found_by == found_by && f.fixed_in == fixed_in;
+            match findings.iter_mut().find(same) {
+                Some(finding) => finding.packages.push(package),
+                None => findings.push(Finding {
+                    image,
+                    packages: vec![package],
+                    advisory,
+                    found_by,
+                    fixed_in,
+                }),
+            }
+        }
+        findings
     }
 
     fn in_all(&self) -> String {
@@ -470,8 +490,19 @@ impl<'a> Mail<'a> {
             if let Some(stewards) = t.stewards() {
                 let _ = writeln!(text, "{stewards}");
             }
-            for (what, id, how) in self.findings(t) {
-                let _ = writeln!(text, "  {what}  ({how})\n  {id}  https://osv.dev/vulnerability/{id}");
+            for finding in self.findings(t) {
+                if let Some(image) = finding.image {
+                    let _ = writeln!(text, "  {image}");
+                }
+                let packages: Vec<String> = finding.packages.iter().map(|(name, version)| format!("{name} {version}")).collect();
+                let fix = finding.fixed_in.map(|fixed_in| format!(", fixed in {fixed_in}")).unwrap_or_default();
+                let _ = writeln!(
+                    text,
+                    "  {}  ({}{fix})\n  {id}  https://osv.dev/vulnerability/{id}",
+                    packages.join(", "),
+                    finding.found_by,
+                    id = finding.advisory
+                );
             }
             text.push('\n');
         }
@@ -497,14 +528,14 @@ impl<'a> Mail<'a> {
              <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background:{PAGE};\">\
              <tr><td align=\"center\" style=\"padding:24px 12px 32px;\">\n\
              <table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" \
-             style=\"width:100%;max-width:600px;font-family:{FONT};color:{INK};\">\n\
-             <tr><td style=\"background:{DARK};border-radius:20px 20px 0 0;padding:28px 32px 30px;\">\
+             style=\"width:100%;max-width:600px;font-family:{FONT};font-size:15px;line-height:1.5;color:{INK};\">\n\
+             <tr><td style=\"background:{DARK};border-radius:20px 20px 0 0;padding:24px;\">\
              <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">\n\
-             <tr><td style=\"font-size:18px;font-weight:600;color:{ON_DARK};\">\
-             <span style=\"font-family:{MONO};color:{MARK};\">{{ }}</span>&nbsp;Elaine</td></tr>\n\
-             <tr><td style=\"padding-top:22px;font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;\
-             color:{DARK_ORANGE};\">New since the last scan</td></tr>\n\
-             <tr><td style=\"padding-top:8px;font-size:30px;line-height:1.15;font-weight:600;color:{ON_DARK};\">{}</td></tr>\n\
+             <tr><td style=\"font-size:18px;line-height:1.4;font-weight:600;color:{ON_DARK};white-space:nowrap;\">\
+             <span style=\"font-family:{MONO};font-weight:600;color:{MARK};padding-right:8px;\">{{}}</span>Elaine</td></tr>\n\
+             <tr><td style=\"padding-top:24px;font-size:12px;line-height:1.5;font-weight:600;letter-spacing:0.12em;\
+             text-transform:uppercase;color:{DARK_ORANGE};\">New since the last scan</td></tr>\n\
+             <tr><td style=\"padding-top:8px;font-size:26px;line-height:1.2;font-weight:600;color:{ON_DARK};\">{}</td></tr>\n\
              <tr><td style=\"padding-top:24px;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>",
             escape(&self.headline())
         );
@@ -519,8 +550,8 @@ impl<'a> Mail<'a> {
             let _ = write!(
                 html,
                 "<td width=\"33%\" valign=\"top\" style=\"{gap}\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" \
-                 cellspacing=\"0\" border=\"0\"><tr><td style=\"border-top:2px solid {rule};padding-top:10px;font-size:30px;\
-                 line-height:1.1;color:{ON_DARK};\">{figure}</td></tr><tr><td style=\"padding-top:2px;font-size:13px;\
+                 cellspacing=\"0\" border=\"0\"><tr><td style=\"border-top:2px solid {rule};padding-top:8px;font-size:28px;\
+                 line-height:1.2;color:{ON_DARK};\">{figure}</td></tr><tr><td style=\"padding-top:4px;font-size:13px;\
                  line-height:1.4;color:{DARK_SECONDARY};\">{}</td></tr></table></td>",
                 escape(what)
             );
@@ -528,46 +559,86 @@ impl<'a> Mail<'a> {
         let _ = writeln!(
             html,
             "</tr></table></td></tr>\n</table></td></tr>\n\
-             <tr><td style=\"background:{CARD};border-radius:0 0 20px 20px;padding:4px 32px 28px;\">"
+             <tr><td style=\"background:{CARD};border-radius:0 0 20px 20px;padding:0 24px 24px;\">"
         );
         for t in &self.repositories {
             let name = escape(&t.repo.name);
             let name = match repository_href(t.repo, dashboard) {
                 Some(href) => format!(
-                    "<a href=\"{}\" style=\"font-family:{MONO};font-size:17px;font-weight:600;color:{BLUE_TEXT};text-decoration:none;\">{name}</a>",
+                    "<a href=\"{}\" style=\"font-family:{MONO};font-size:16px;font-weight:600;color:{BLUE_TEXT};text-decoration:none;\">{name}</a>",
                     escape(&href)
                 ),
-                None => format!("<span style=\"font-family:{MONO};font-size:17px;font-weight:600;color:{BLUE_TEXT};\">{name}</span>"),
+                None => format!("<span style=\"font-family:{MONO};font-size:16px;font-weight:600;color:{BLUE_TEXT};\">{name}</span>"),
             };
             let stewards = t
                 .stewards()
-                .map(|stewards| format!("<br><span style=\"font-size:13px;color:{SECONDARY};\">{}</span>", escape(&stewards)))
+                .map(|stewards| {
+                    format!(
+                        "<div style=\"padding-top:4px;font-size:13px;line-height:1.5;color:{SECONDARY};\">{}</div>",
+                        escape(&stewards)
+                    )
+                })
                 .unwrap_or_default();
             let (label_background, label_color) = if looks_first(t.repo) { (ORANGE, CARD) } else { (BLUE_TINT, BLUE_TEXT) };
             let _ = writeln!(
                 html,
                 "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" \
-                 style=\"border-bottom:1px solid {DIVIDER};\"><tr><td style=\"padding:22px 0;\">\
+                 style=\"border-bottom:1px solid {DIVIDER};\"><tr><td style=\"padding:24px 0;\">\
                  <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>\
-                 <td valign=\"top\">{name}{stewards}</td>\
+                 <td valign=\"top\" style=\"padding-bottom:4px;line-height:1.4;word-wrap:break-word;overflow-wrap:anywhere;\">{name}{stewards}</td>\
                  <td valign=\"top\" align=\"right\" style=\"padding-left:12px;white-space:nowrap;\">\
                  <span style=\"display:inline-block;padding:3px 12px;border-radius:999px;background:{label_background};\
-                 color:{label_color};font-size:12px;font-weight:600;\">{}</span></td></tr></table>",
+                 color:{label_color};font-size:12px;line-height:1.5;font-weight:600;\">{}</span></td></tr></table>",
                 escape(&t.label())
             );
-            for (what, id, how) in self.findings(t) {
-                let id = escape(id);
+            for finding in self.findings(t) {
+                let id = escape(finding.advisory);
+                let image = finding
+                    .image
+                    .map(|image| {
+                        format!(
+                            "<tr><td style=\"padding:12px 16px 0;font-family:{MONO};font-size:13px;line-height:1.5;color:{SECONDARY};\
+                             word-wrap:break-word;overflow-wrap:anywhere;\">{}</td></tr>",
+                            escape(image)
+                        )
+                    })
+                    .unwrap_or_default();
+                let packages_top = if image.is_empty() { 12 } else { 4 };
+                let last = finding.packages.len() - 1;
+                let packages: Vec<String> = finding
+                    .packages
+                    .iter()
+                    .enumerate()
+                    .map(|(at, (package, version))| {
+                        let comma = if at < last { "," } else { "" };
+                        // nested inline blocks: a package that does not fit on a line breaks between its name and its
+                        // version before it breaks at a hyphen inside either
+                        format!(
+                            "<span style=\"display:inline-block;max-width:100%;\"><span style=\"display:inline-block;max-width:100%;\">{}</span> \
+                             <span style=\"display:inline-block;max-width:100%;\">{}{comma}</span></span>",
+                            escape(package),
+                            escape(version)
+                        )
+                    })
+                    .collect();
+                let fix = finding
+                    .fixed_in
+                    .map(|fixed_in| format!(", fixed in <span style=\"white-space:nowrap;\">{}</span>", escape(fixed_in)))
+                    .unwrap_or_default();
                 let _ = writeln!(
                     html,
                     "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>\
-                     <td style=\"padding-top:10px;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" \
-                     border=\"0\" style=\"background:{WELL};border-radius:12px;\"><tr><td colspan=\"2\" style=\"padding:12px 14px 2px;\
-                     font-family:{MONO};font-size:13px;font-weight:600;color:{INK};word-break:break-all;\">{}</td></tr><tr>\
-                     <td style=\"padding:0 14px 12px;font-size:13px;white-space:nowrap;\"><a href=\"https://osv.dev/vulnerability/{id}\" \
-                     style=\"font-family:{MONO};color:{BLUE_TEXT};\">{id}</a></td>\
-                     <td align=\"right\" style=\"padding:0 14px 12px;font-size:13px;color:{SECONDARY};\">{}</td></tr></table></td></tr></table>",
-                    escape(&what),
-                    escape(&how)
+                     <td style=\"padding-top:8px;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" \
+                     border=\"0\" style=\"background:{WELL};border-radius:12px;\">{image}<tr><td style=\"padding:{packages_top}px 16px 0;\
+                     font-family:{MONO};font-size:13px;line-height:1.5;font-weight:600;color:{INK};\
+                     word-wrap:break-word;overflow-wrap:anywhere;\">{}</td></tr>\
+                     <tr><td style=\"padding:8px 16px 12px;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" \
+                     border=\"0\"><tr><td valign=\"top\" style=\"padding-right:12px;font-size:13px;line-height:1.5;white-space:nowrap;\">\
+                     <a href=\"https://osv.dev/vulnerability/{id}\" style=\"font-family:{MONO};color:{BLUE_TEXT};\">{id}</a></td>\
+                     <td valign=\"top\" align=\"right\" style=\"font-size:13px;line-height:1.5;color:{SECONDARY};\">{}{fix}</td>\
+                     </tr></table></td></tr></table></td></tr></table>",
+                    packages.join(" "),
+                    escape(&finding.found_by)
                 );
             }
             html.push_str("</td></tr></table>\n");
@@ -575,27 +646,28 @@ impl<'a> Mail<'a> {
         if self.left > 0 {
             let _ = writeln!(
                 html,
-                "<p style=\"margin:20px 0 0;font-size:14px;color:{SECONDARY};\">And {} more, on the dashboard.</p>",
+                "<p style=\"margin:16px 0 0;font-size:13px;line-height:1.5;color:{SECONDARY};\">And {} more, on the dashboard.</p>",
                 self.left
             );
         }
         let in_all = self.in_all();
-        let button = dashboard
-            .map(|dashboard| {
+        let (button, in_all_top) = match dashboard {
+            Some(dashboard) => (
                 format!(
-                    "<td style=\"padding-right:16px;white-space:nowrap;\"><a href=\"{}\" style=\"display:inline-block;padding:12px 22px;\
-                     border-radius:12px;background:{BLUE};color:{CARD};font-size:15px;font-weight:600;text-decoration:none;\">\
-                     Open the dashboard</a></td>",
+                    "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin-top:24px;\"><tr><td>\
+                     <a href=\"{}\" style=\"display:inline-block;padding:12px 24px;border-radius:12px;background:{BLUE};color:{CARD};\
+                     font-size:15px;line-height:1.5;font-weight:600;text-decoration:none;\">Open the dashboard</a></td></tr></table>",
                     escape(dashboard)
-                )
-            })
-            .unwrap_or_default();
+                ),
+                12,
+            ),
+            None => (String::new(), 24),
+        };
         let _ = writeln!(
             html,
-            "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin-top:24px;\"><tr>{button}\
-             <td style=\"font-size:13px;color:{SECONDARY};\">{in_all}</td></tr></table>\n\
+            "{button}<p style=\"margin:{in_all_top}px 0 0;font-size:13px;line-height:1.5;color:{SECONDARY};\">{in_all}</p>\n\
              </td></tr>\n\
-             <tr><td style=\"padding:16px 8px 0;font-size:12px;line-height:1.5;color:{SECONDARY};\">{}</td></tr>\n\
+             <tr><td style=\"padding:16px 24px 0;font-size:13px;line-height:1.5;color:{SECONDARY};\">{}</td></tr>\n\
              </table></td></tr></table>\n</body></html>",
             escape(&self.footer())
         );
@@ -634,8 +706,9 @@ fn counted(count: usize, one: &'static str, many: &'static str) -> String {
     format!("{count} {}", plural(count, one, many))
 }
 
-const FONT: &str = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-const MONO: &str = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace";
+/// Mail clients load no web fonts: each family helps only where it is installed.
+const FONT: &str = "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+const MONO: &str = "'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono','Noto Sans Mono','Ubuntu Mono','Liberation Mono',monospace";
 const PAGE: &str = "#E7E8EA";
 const CARD: &str = "#FBFBFB";
 const WELL: &str = "#F4F3F4";
@@ -897,6 +970,31 @@ mod tests {
         let mail = Mail::compose(&found, &[], &projects);
         assert_eq!(mail.repositories[0].rows(), MOST_LISTED);
         assert_eq!(mail.left, 3);
+    }
+
+    #[test]
+    fn packages_of_one_image_with_the_same_advisory_and_fix_share_an_entry_and_still_count_one_each() {
+        let mut web = repo("web", Some(&[]));
+        web.containers = Some(vec!["acme/base:3".into()]);
+        let projects = [web];
+        let images = BTreeMap::from([(
+            "acme/base:3".to_string(),
+            scanned(&[
+                ("libc6", "CVE-1", Severity::High),
+                ("locales", "CVE-1", Severity::High),
+                ("zlib", "CVE-1", Severity::Critical),
+            ]),
+        )]);
+        let current = Scan {
+            projects: &projects,
+            images: &images,
+        };
+        let found_in_images = new_image_vulnerabilities(Some(&BTreeMap::from([("nginx:1".to_string(), scanned(&[]))])), &current);
+        let mail = Mail::compose(&[], &found_in_images, &projects);
+        let entries: Vec<_> = mail.findings(&mail.repositories[0]).iter().map(|f| f.packages.len()).collect();
+        assert_eq!(entries, [2, 1]);
+        assert_eq!(mail.subject(), "Elaine: 3 new vulnerabilities");
+        assert!(mail.text(None).contains("libc6 1.0, locales 1.0  (image, high, fixed in 1.1)"));
     }
 
     #[test]
