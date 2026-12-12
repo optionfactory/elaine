@@ -163,7 +163,7 @@ mod tests {
         let state = Arc::new(AppState {
             config,
             http_client: reqwest::Client::new(),
-            session_key: ring::hmac::Key::new(ring::hmac::HMAC_SHA256, b"test"),
+            session_key: aws_lc_rs::hmac::Key::new(aws_lc_rs::hmac::HMAC_SHA256, b"test"),
             cache: Arc::new(RwLock::new(CacheData {
                 projects: vec![],
                 images: Default::default(),

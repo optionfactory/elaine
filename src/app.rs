@@ -50,7 +50,7 @@ impl Elaine {
             );
         }
 
-        let session_key = ring::hmac::Key::generate(ring::hmac::HMAC_SHA256, &ring::rand::SystemRandom::new())
+        let session_key = aws_lc_rs::hmac::Key::generate(aws_lc_rs::hmac::HMAC_SHA256, &aws_lc_rs::rand::SystemRandom::new())
             .map_err(|_| anyhow::anyhow!("No randomness for the session key"))?;
 
         let initial_data = fs::read_to_string(&stats_file).unwrap_or_else(|_| "[]".to_string());

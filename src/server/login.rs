@@ -49,15 +49,15 @@ pub async fn sign_in(State(state): State<Arc<AppState>>) -> Response {
 
 /// Sends the browser to Google; the state, the PKCE verifier and the page to come back to wait in a short cookie.
 fn start_login(login: &LoginConfig, return_to: &str) -> Response {
-    let rng = ring::rand::SystemRandom::new();
+    let rng = aws_lc_rs::rand::SystemRandom::new();
     let random = |len: usize| {
         let mut bytes = vec![0u8; len];
-        ring::rand::SecureRandom::fill(&rng, &mut bytes).map(|()| URL_SAFE_NO_PAD.encode(bytes))
+        aws_lc_rs::rand::SecureRandom::fill(&rng, &mut bytes).map(|()| URL_SAFE_NO_PAD.encode(bytes))
     };
     let (Ok(state), Ok(verifier)) = (random(16), random(32)) else {
         return message(StatusCode::INTERNAL_SERVER_ERROR, "No randomness for the login.");
     };
-    let challenge = URL_SAFE_NO_PAD.encode(ring::digest::digest(&ring::digest::SHA256, verifier.as_bytes()));
+    let challenge = URL_SAFE_NO_PAD.encode(aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, verifier.as_bytes()));
     let redirect_uri = redirect_uri(login);
     let mut params = vec![
         ("response_type", "code"),
@@ -219,16 +219,16 @@ pub async fn sign_out() -> Response {
 }
 
 /// The email and the expiry, signed with the key of this run.
-fn session(key: &ring::hmac::Key, email: &str, expiry: i64) -> String {
+fn session(key: &aws_lc_rs::hmac::Key, email: &str, expiry: i64) -> String {
     let payload = URL_SAFE_NO_PAD.encode(format!("{email} {expiry}"));
-    let tag = URL_SAFE_NO_PAD.encode(ring::hmac::sign(key, payload.as_bytes()));
+    let tag = URL_SAFE_NO_PAD.encode(aws_lc_rs::hmac::sign(key, payload.as_bytes()));
     format!("{payload}.{tag}")
 }
 
 /// The email of a session cookie signed with the key of this run and not yet expired.
-fn signed_in(key: &ring::hmac::Key, session: &str) -> Option<String> {
+fn signed_in(key: &aws_lc_rs::hmac::Key, session: &str) -> Option<String> {
     let (payload, tag) = session.split_once('.')?;
-    ring::hmac::verify(key, payload.as_bytes(), &URL_SAFE_NO_PAD.decode(tag).ok()?).ok()?;
+    aws_lc_rs::hmac::verify(key, payload.as_bytes(), &URL_SAFE_NO_PAD.decode(tag).ok()?).ok()?;
     let payload = String::from_utf8(URL_SAFE_NO_PAD.decode(payload).ok()?).ok()?;
     let (email, expiry) = payload.split_once(' ')?;
     (expiry.parse::<i64>().ok()? > jiff::Timestamp::now().as_second()).then(|| email.to_string())
@@ -274,8 +274,8 @@ mod tests {
 
     #[test]
     fn a_session_counts_only_signed_with_this_key_and_unexpired() {
-        let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, b"this run");
-        let other_run = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, b"previous run");
+        let key = aws_lc_rs::hmac::Key::new(aws_lc_rs::hmac::HMAC_SHA256, b"this run");
+        let other_run = aws_lc_rs::hmac::Key::new(aws_lc_rs::hmac::HMAC_SHA256, b"previous run");
         let later = jiff::Timestamp::now().as_second() + 60;
         let valid = session(&key, "mario.rossi@example.com", later);
         let forged = session(&other_run, "mario.rossi@example.com", later);
@@ -337,7 +337,7 @@ mod tests {
     #[tokio::test]
     async fn without_a_session_pages_go_to_google_and_the_api_refuses() {
         let data_dir = tempfile::TempDir::new().unwrap();
-        let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, b"this run");
+        let key = aws_lc_rs::hmac::Key::new(aws_lc_rs::hmac::HMAC_SHA256, b"this run");
         let signed = session(&key, "mario.rossi@example.com", jiff::Timestamp::now().as_second() + 60);
         let mut config: crate::config::Config = serde_json::from_value(serde_json::json!({
             "organization": "acme",

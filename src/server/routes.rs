@@ -324,7 +324,7 @@ async fn add_security_headers(request: axum::extract::Request, next: middleware:
     };
     let hashes: String = inline_scripts(&String::from_utf8_lossy(&bytes))
         .map(|script| {
-            let digest = ring::digest::digest(&ring::digest::SHA256, script.as_bytes());
+            let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, script.as_bytes());
             format!(" 'sha256-{}'", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, digest))
         })
         .collect();

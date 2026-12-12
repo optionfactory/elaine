@@ -54,7 +54,7 @@ pub struct AppState {
     pub config: Config,
     pub http_client: reqwest::Client,
     /// Signs the session cookies; new at every start, which signs everyone out.
-    pub session_key: ring::hmac::Key,
+    pub session_key: aws_lc_rs::hmac::Key,
     pub cache: Arc<RwLock<CacheData>>,
     pub stats: Arc<crate::stats::StatsStore>,
 }

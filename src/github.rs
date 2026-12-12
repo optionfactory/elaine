@@ -157,9 +157,9 @@ fn app_jwt(app_id: u64, key_pem: &str, now: u64) -> Result<String> {
         .context("not a PEM file")?;
     // GitHub hands out PKCS#1 keys (`BEGIN RSA PRIVATE KEY`); one converted with openssl is PKCS#8
     let key = if key_pem.contains("BEGIN RSA PRIVATE KEY") {
-        ring::rsa::KeyPair::from_der(&der)
+        aws_lc_rs::rsa::KeyPair::from_der(&der)
     } else {
-        ring::rsa::KeyPair::from_pkcs8(&der)
+        aws_lc_rs::rsa::KeyPair::from_pkcs8(&der)
     }
     .map_err(|e| anyhow::anyhow!("{e}"))?;
 
@@ -169,10 +169,10 @@ fn app_jwt(app_id: u64, key_pem: &str, now: u64) -> Result<String> {
         URL_SAFE_NO_PAD.encode(r#"{"alg":"RS256","typ":"JWT"}"#),
         URL_SAFE_NO_PAD.encode(claims.to_string())
     );
-    let mut signature = vec![0; key.public().modulus_len()];
+    let mut signature = vec![0; key.public_modulus_len()];
     key.sign(
-        &ring::signature::RSA_PKCS1_SHA256,
-        &ring::rand::SystemRandom::new(),
+        &aws_lc_rs::signature::RSA_PKCS1_SHA256,
+        &aws_lc_rs::rand::SystemRandom::new(),
         signed.as_bytes(),
         &mut signature,
     )
@@ -197,10 +197,13 @@ mod tests {
         let der = STANDARD
             .decode(KEY.lines().filter(|line| !line.starts_with("-----")).collect::<String>())
             .unwrap();
-        let public = ring::rsa::KeyPair::from_der(&der).unwrap();
-        ring::signature::UnparsedPublicKey::new(&ring::signature::RSA_PKCS1_2048_8192_SHA256, public.public().as_ref())
-            .verify(signed.as_bytes(), &URL_SAFE_NO_PAD.decode(signature).unwrap())
-            .unwrap();
+        let public = aws_lc_rs::rsa::KeyPair::from_der(&der).unwrap();
+        aws_lc_rs::signature::UnparsedPublicKey::new(
+            &aws_lc_rs::signature::RSA_PKCS1_2048_8192_SHA256,
+            aws_lc_rs::signature::KeyPair::public_key(&public).as_ref(),
+        )
+        .verify(signed.as_bytes(), &URL_SAFE_NO_PAD.decode(signature).unwrap())
+        .unwrap();
     }
 
     #[test]

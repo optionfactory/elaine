@@ -262,7 +262,7 @@ struct CachedSbom {
 }
 
 fn cached_sbom_path(cache_dir: &Path, image: &str) -> std::path::PathBuf {
-    let digest = ring::digest::digest(&ring::digest::SHA256, image.as_bytes());
+    let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, image.as_bytes());
     let name: String = digest.as_ref().iter().map(|byte| format!("{byte:02x}")).collect();
     cache_dir.join(format!("{name}.json"))
 }

@@ -1,6 +1,6 @@
 [package]
 name = "elaine"
-version = "1.12.0"
+version = "1.12.1"
 license = "MIT"
 edition = "2024"
 
@@ -26,7 +26,7 @@ reqwest = { version = "0.13", features = ["json", "stream", "form"] }
 futures = "0.3"
 axum = "0.8"
 tower-http = { version = "0.7", features = ["fs"] }
-ring = "0.17"
+aws-lc-rs = "1.20"
 base64 = "0.23"
 rust-embed = "8.14"
 mime_guess = "2.0"
@@ -36,7 +36,7 @@ flate2 = "1.1"
 regex = "1.13"
 toml = "1.2"
 axum-extra = { version = "0.12", features = ["query"] }
-lettre = { version = "0.11.26", default-features = false, features = ["builder", "serde", "smtp-transport", "tokio1-rustls", "ring", "rustls-platform-verifier"] }
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "serde", "smtp-transport", "tokio1-rustls", "aws-lc-rs", "rustls-platform-verifier"] }
 jiff = "1.1"
 
 [build-dependencies]
