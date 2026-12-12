@@ -305,17 +305,16 @@
                 </steward-links>
             </td>
             <td class="vulnerabilities">
-                <span class="figure" data-tpl-if="row.vulns.scanned" data-tpl-class-append="row.vulns.kind">{{ row.vulns.text }}</span>
-                <vulnerability-bar aria-hidden="true" data-tpl-if="row.vulns.scanned"><span data-tpl-style="row.vulns.bar"></span></vulnerability-bar>
-                <small data-tpl-if="row.vulns.scanned && row.vulns.note">{{ row.vulns.note }}</small>
-                <span class="cell-label" data-tpl-if="row.vulns.scanned">shipped vulnerabilities</span>
-                <span class="unscanned" data-tpl-if="!row.vulns.scanned">{{ row.vulns.note }}</span>
+                <span class="figure" data-tpl-class-append="row.vulns.kind">{{ row.vulns.text }}</span>
+                <vulnerability-bar aria-hidden="true" data-tpl-class="row.vulns.state"><span data-tpl-style="row.vulns.bar"></span></vulnerability-bar>
+                <small data-tpl-class="row.vulns.state">{{ row.vulns.note }}</small>
+                <span class="cell-label" data-tpl-class-append="row.vulns.state">{{ row.vulns.label }}</span>
             </td>
             <td class="outdated">
                 <span class="figure" data-tpl-class-append="row.outdated.kind">{{ row.outdated.text }}</span>
                 <span class="cell-label">outdated</span>
             </td>
-            <td class="pushed"><time data-tpl-datetime="row.pushed.iso" data-tpl-title="row.pushed.exact">{{ row.pushed.relative }}</time></td>
+            <td class="pushed"><time data-tpl-datetime="row.pushed.iso" data-tpl-title="row.pushed.exact">{{ row.pushed.relative }}</time><small>{{ row.pushed.date }}</small></td>
         </tr>
     </template>
 
@@ -360,12 +359,13 @@
             return 'not scanned';
         }
 
-        /// The number of known vulnerabilities in what the repository ships, and the line under it.
+        /// The number of known vulnerabilities in what the repository ships, and the line under it; without a scan, a
+        /// dash, an empty bar marked as not scanned or failed, and why.
         function shippedVulnerabilities(p) {
             const state = scanState(p.vulnerabilities, 'vulns', p.health);
             if (state === 'failed' || state === 'unscanned') {
                 const note = state === 'failed' ? 'scan failed' : notScannedReason(p);
-                return { scanned: false, text: '', kind: 'unknown', note, bar: '' };
+                return { text: '–', kind: 'unknown', state, note, label: note, bar: '' };
             }
             const shipped = p.vulnerabilities.filter(v => !v.build_only).length;
             const buildOnly = p.vulnerabilities.length - shipped;
@@ -375,7 +375,7 @@
             } else if (buildOnly > 0) {
                 note = `${buildOnly} only in build and test`;
             }
-            return { scanned: true, text: String(shipped), kind: shipped > 0 ? 'found' : 'none', note, bar: `--step: ${barStep(shipped)}` };
+            return { text: String(shipped), kind: shipped > 0 ? 'found' : 'none', state: 'scanned', note, label: 'shipped vulnerabilities', bar: `--step: ${barStep(shipped)}` };
         }
 
         /// The classification as plain text: what the manifest declares, a muted "no manifest" without one; an unclassified
@@ -419,7 +419,7 @@
                 more_stewards_title: more.join(', '),
                 vulns: shippedVulnerabilities(p),
                 outdated: outdated == null ? { text: '–', kind: 'unknown' } : { text: String(outdated.length), kind: '' },
-                pushed: { iso: p.pushed_at, relative: relativeTime(p.pushed_at), exact: exactTime(p.pushed_at) },
+                pushed: { iso: p.pushed_at, relative: relativeTime(p.pushed_at), exact: exactTime(p.pushed_at), date: p.pushed_at?.slice(0, 10) ?? '' },
             };
         }
 

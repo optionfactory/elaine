@@ -1396,15 +1396,70 @@ table.repositories {
         column-gap: 0.625rem;
         justify-content: start;
 
-        small,
-        .unscanned {
+        small {
             grid-column: 1 / -1;
             color: var(--text-muted);
             font-size: 0.75rem;
         }
 
-        .unscanned {
-            font-size: 0.8125rem;
+        small.failed {
+            color: var(--orange-text);
+        }
+    }
+
+    /* no scan, no figure: the empty bar is hatched, in orange when the scan failed */
+    vulnerability-bar.unscanned {
+        background: repeating-linear-gradient(135deg, var(--divider) 0 3px, transparent 3px 6px);
+    }
+
+    vulnerability-bar.failed {
+        background: repeating-linear-gradient(135deg, var(--orange) 0 3px, transparent 3px 6px);
+        opacity: 0.6;
+    }
+
+    .pushed small {
+        color: var(--text-muted);
+        font-size: 0.75rem;
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* every row as high as the others: two lines in every cell, the second kept when it has nothing to say */
+    @media (min-width: 1024px) {
+        tbody td {
+            display: grid;
+            grid-template-rows: 1.5rem 1.375rem;
+            align-items: center;
+            align-content: start;
+        }
+
+        .repository p,
+        .classification exception-pills,
+        .vulnerabilities small,
+        .pushed small {
+            grid-row: 2;
+        }
+
+        .classification exception-pills {
+            flex-wrap: nowrap;
+            margin-top: 0;
+            overflow: hidden;
+        }
+
+        .repository p,
+        .classification > span {
+            margin-top: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .outdated,
+        .pushed {
+            justify-items: end;
+        }
+
+        .figure {
+            font-variant-numeric: tabular-nums;
         }
     }
 
@@ -1541,6 +1596,10 @@ table.repositories {
             }
         }
 
+        .pushed small {
+            display: none;
+        }
+
         .outdated {
             grid-area: outdated;
             display: flex;
@@ -1557,6 +1616,10 @@ table.repositories {
             display: block;
             color: var(--text-muted);
             font-size: 0.75rem;
+        }
+
+        .cell-label.failed {
+            color: var(--orange-text);
         }
     }
 }
