@@ -4,6 +4,11 @@ use crate::scanners::{CheckStatus, OutdatedDependency, RepoStats, ScanContext, S
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::sync::{Mutex, PoisonError};
+
+/// Held while rustup installs the toolchain a repository pins: two workers installing the same toolchain at once into
+/// the shared `RUSTUP_HOME` break each other's install, and cargo then fails in both repositories.
+static TOOLCHAIN_INSTALL: Mutex<()> = Mutex::new(());
 
 #[derive(Deserialize)]
 struct CargoLock {
@@ -138,6 +143,15 @@ impl Scanner for RustScanner {
         for lock_path in lock_paths {
             ctx.set_message(format!("[{}] Running Rust checks...", ctx.repo.name));
             let run_dir = ctx.root.join(lock_path).parent().unwrap().to_path_buf();
+            let pins_toolchain = run_dir
+                .ancestors()
+                .take_while(|dir| dir.starts_with(ctx.root))
+                .any(|dir| dir.join("rust-toolchain.toml").is_file() || dir.join("rust-toolchain").is_file());
+            if pins_toolchain {
+                let _installing = TOOLCHAIN_INSTALL.lock().unwrap_or_else(PoisonError::into_inner);
+                // a failed install is in the log, and the cargo commands below fail and are reported on their own
+                let _ = ctx.run_logged("rust", "rustup", &["toolchain", "install", "--no-self-update"], &run_dir);
+            }
             let args = ["metadata", "--format-version", "1", "--locked", "--filter-platform", "x86_64-unknown-linux-gnu"];
             let metadata = match ctx.run_logged("rust", "cargo", &args, &run_dir) {
                 Ok(out) if out.success => serde_json::from_slice::<Metadata>(&out.stdout).map_err(anyhow::Error::from),
