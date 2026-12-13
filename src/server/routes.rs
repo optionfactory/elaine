@@ -1,6 +1,6 @@
 use crate::schema::{ExposureType, LifecycleType, ProjectType, ServiceTier};
 use axum::{
-    Extension, Json, Router,
+    Json, Router,
     extract::{DefaultBodyLimit, Path, State},
     http::StatusCode,
     middleware,
@@ -8,11 +8,11 @@ use axum::{
     routing::{get, put},
 };
 use axum_extra::extract::Query;
+use oidc_login::Session;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use super::login::{self, SignedIn};
 use super::{AppState, CacheData, FrontendAssets};
 use crate::images::{ImageScan, ImageSummary, ImageVulnerability};
 use crate::scanners::RepoStats;
@@ -26,10 +26,10 @@ pub struct ApiQuery {
     pub limit: Option<usize>,
 }
 
-pub async fn api_config_handler(State(state): State<Arc<AppState>>, signed_in: Option<Extension<SignedIn>>) -> impl IntoResponse {
+pub async fn api_config_handler(State(state): State<Arc<AppState>>, session: Option<Session>) -> impl IntoResponse {
     Json(serde_json::json!({
         "organization": state.config.organization,
-        "email": signed_in.map(|Extension(SignedIn(email))| email),
+        "email": session.map(|s| s.user),
     }))
 }
 
@@ -280,19 +280,15 @@ pub fn create_router(app_state: Arc<AppState>, dev: bool) -> Router {
     } else {
         behind_login = behind_login.fallback(get(embedded_assets_handler));
     }
-    let behind_login = behind_login.layer(middleware::from_fn_with_state(Arc::clone(&app_state), login::require_session));
+    let behind_login = app_state.auth.protect(behind_login);
 
-    let mut public = Router::new().route("/favicon.svg", get(embedded_assets_handler)).route(
-        "/api/snapshot",
-        put(crate::push::receive_snapshot_handler).layer(DefaultBodyLimit::max(crate::push::MOST_PUSH_BYTES)),
-    );
-    if app_state.config.login.is_some() {
-        public = public
-            .route("/login", get(login::sign_in))
-            .route("/oidc/callback", get(login::callback))
-            .route("/logout", get(login::sign_out));
-    }
-    public
+    Router::new()
+        .route("/favicon.svg", get(embedded_assets_handler))
+        .route(
+            "/api/snapshot",
+            put(crate::push::receive_snapshot_handler).layer(DefaultBodyLimit::max(crate::push::MOST_PUSH_BYTES)),
+        )
+        .merge(app_state.auth.routes())
         .merge(behind_login)
         .layer(middleware::from_fn(add_security_headers))
         .with_state(app_state)
@@ -307,14 +303,15 @@ async fn add_security_headers(request: axum::extract::Request, next: middleware:
     let (mut parts, body) = next.run(request).await.into_parts();
     parts.headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     parts.headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
-    if api {
+    if api && !parts.headers.contains_key(header::CACHE_CONTROL) {
         parts.headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
-    let page = parts
-        .headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.starts_with("text/html"));
+    let page = !parts.headers.contains_key(header::CONTENT_SECURITY_POLICY)
+        && parts
+            .headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.starts_with("text/html"));
     if !page {
         return axum::response::Response::from_parts(parts, body);
     }
@@ -574,5 +571,83 @@ mod tests {
         assert_eq!(found.pending_frameworks, ["gdpr"]);
         assert_eq!(found.image_vulnerabilities["acme/nginx:257"].len(), 1);
         assert!(find_project(&cache, "y").is_none());
+    }
+
+    #[tokio::test]
+    async fn without_a_session_pages_go_to_the_provider_and_the_api_refuses() {
+        use crate::server::{DashboardStats, aggregates::Aggregates};
+        use axum::http::header;
+        use tokio::sync::RwLock;
+
+        let data_dir = tempfile::TempDir::new().unwrap();
+        let config: crate::config::Config = serde_json::from_value(serde_json::json!({
+            "organization": "acme",
+            "data_dir": data_dir.path(),
+            "login": {
+                "issuer": "https://accounts.google.com",
+                "endpoints": {
+                    "authorization": "https://accounts.google.com/o/oauth2/v2/auth",
+                    "token": "https://oauth2.googleapis.com/token"
+                },
+                "client_id": "elaine.apps.googleusercontent.com",
+                "client_secret": "",
+                "public_url": "https://elaine.example.com",
+                "auth_params": { "hd": "example.com", "prompt": "select_account" },
+                "allow": "claims.email_verified == true && 'hd' in claims && claims.hd == 'example.com'"
+            }
+        }))
+        .unwrap();
+        let auth = oidc_login::axum::OidcAuth::new(config.login.clone())
+            .unwrap()
+            .cookie_prefix("elaine")
+            .api_prefix("/api/")
+            .title("Elaine")
+            .favicon("/favicon.svg");
+        let cookie_name = auth.session_cookie_name().unwrap();
+        let signed = auth
+            .client()
+            .unwrap()
+            .seal_session(&Session {
+                user: "mario.rossi@example.com".into(),
+                expires: jiff::Timestamp::now().as_second() + 60,
+                claims: Default::default(),
+            })
+            .unwrap();
+        let state = Arc::new(AppState {
+            config,
+            auth,
+            cache: Arc::new(RwLock::new(CacheData {
+                projects: vec![],
+                images: Default::default(),
+                stats: DashboardStats::calculate(&[]),
+                aggregates: Aggregates::calculate(&[], &Default::default()),
+                attention: Default::default(),
+            })),
+            stats: Arc::new(StatsStore::new(data_dir.path()).unwrap()),
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(axum::serve(listener, create_router(state, false)).into_future());
+        let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+        let get = |path: &str, cookie: Option<&str>| {
+            let request = http.get(format!("{url}{path}"));
+            match cookie {
+                Some(cookie) => request.header(header::COOKIE, cookie),
+                None => request,
+            }
+            .send()
+        };
+
+        let page = get("/governance.html", None).await.unwrap();
+        let api = get("/api/stats", None).await.unwrap();
+        let favicon = get("/favicon.svg", None).await.unwrap();
+        let signed_in_api = get("/api/config", Some(&format!("{cookie_name}={signed}"))).await.unwrap();
+
+        assert_eq!(page.status(), StatusCode::SEE_OTHER);
+        assert!(page.headers()[header::LOCATION].to_str().unwrap().starts_with("https://accounts.google.com/"));
+        assert_eq!(page.headers()[header::CACHE_CONTROL], "no-store");
+        assert_eq!(api.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(favicon.status(), StatusCode::OK);
+        assert_eq!(signed_in_api.json::<serde_json::Value>().await.unwrap()["email"], "mario.rossi@example.com");
     }
 }

@@ -44,12 +44,12 @@ names and scanner output are shown to every employee and sent in the alert mails
 | Who | Can | Cannot, or only within these bounds |
 | --- | --- | --- |
 | Anyone on the internet | reach `/favicon.svg`, `/login`, `/oidc/callback`, `/logout` and `PUT /api/snapshot` | read any page or data: everything else needs the login. Make the server read a push body: the token is checked first, and a refused push is logged |
-| An employee signed in with an account of `login.domain` | read everything above, for every repository, private ones included, and every scanner log: there are no roles | change anything: the dashboard has no write operation |
+| An employee signed in and accepted by `login.allow` | read everything above, for every repository, private ones included, and every scanner log: there are no roles | change anything: the dashboard has no write operation |
 | Whoever holds the push token, the scanning machine | replace everything the dashboard shows and every log; decide what the alert mails say and whether they are sent | read back what the server holds; write outside `data_dir` (log names are checked); push more than 16 MB gzipped or 256 MB unzipped; link a repository outside `https://github.com/<organization>/`; mail more than 200 entries at once; sign in |
 | A repository author | write any manifest, which elaine shows as declared | inject markup in the pages or the mails |
 | Whoever can write to the manifests repository, or create `elaine-<organization>-manifests` when no such repository exists yet | declare the manifest of every repository that has none of its own | replace the `elaine.yaml` of a repository, which always wins; hide that a manifest is declared centrally: the repository page says so; inject markup: the content is shown as text like any manifest |
 | The reverse proxy | see in clear the session cookies, the push token and all data; it ends TLS | (it is trusted: `serve` speaks plain HTTP, trusts no forwarded header, and builds the login redirect from `public_url`) |
-| Google, as the identity provider | sign in whoever controls an account of the Workspace domain, or the domain itself | sign in an account outside `login.domain`: `domain` is required, and the `hd` claim of the ID token must match it |
+| The OIDC identity provider | sign in whoever controls an account whose claims satisfy `login.allow` | sign in an account that fails `login.allow`, or fails `iss`, `aud`, `azp`, `exp`, `nbf`, `sub`, or `nonce` checks |
 | The mail relay, and the mailbox | read the repository names with their tier, exposure and stewards, the dependency and image names with their advisories, the count of shipped vulnerabilities, and the address of the dashboard | (STARTTLS with a verified certificate is required, except to a relay on loopback; the relay takes the mail without credentials, by the address of the server) |
 | Other users of the server | reach the loopback port, where the same login and token apply | read the data or the settings, given the modes above |
 
@@ -61,12 +61,15 @@ and, by their hash, the inline scripts of that very page, and takes fonts only f
 
 ## The login
 
-The authorization code flow with PKCE (S256) and a 128-bit state bound to a short cookie (`__Secure-`, `HttpOnly`,
-`SameSite=Lax`, limited to `/oidc` and 10 minutes). The ID token comes straight from Google's token endpoint over TLS,
-so its signature is not checked, as OpenID Connect allows; its issuer, audience, expiry, verified email and `hd` claim
-are. The session is a cookie (`__Host-`, `HttpOnly`, `Secure`, `SameSite=Lax`) holding the email and the expiry,
-signed with HMAC-SHA256 and checked before it is read. After the login, the browser goes back only to a path of this
-site. Sign-ins and refused logins are logged with the email; no token or secret is ever logged.
+Handled by [`oidc-login`](https://github.com/optionfactory/oidc-login/blob/master/SECURITY.md): authorization code flow
+with PKCE (`S256`), 128-bit `state` and 128-bit `nonce` sealed in a single `__Host-elaine_login` cookie (up to 4
+concurrent attempts, `Path=/`, `HttpOnly`, `Secure`, `SameSite=Lax`, 10 minutes). The ID token comes straight from the
+provider's token endpoint over TLS (`webpki-roots`, no redirects, 256 KiB cap), so its signature is not checked (OpenID
+Connect Core 1.0, 3.1.3.7); its issuer, audience, `azp`, expiry, `nbf`, subject, `nonce`, and the fail-closed CEL
+`login.allow` expression are. The session is a cookie (`__Host-elaine_session`, `HttpOnly`, `Secure`, `SameSite=Lax`)
+holding the user identity and expiry, signed with HMAC-SHA256 under a separate domain prefix and checked before it is
+read. After the login, the browser goes back only to a path of this site. Sign-ins and refused logins are logged with
+the user identity; no token or secret is ever logged.
 
 ## Known limits
 

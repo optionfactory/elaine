@@ -1,5 +1,4 @@
 pub mod aggregates;
-pub mod login;
 pub mod routes;
 mod steward;
 
@@ -52,9 +51,7 @@ pub struct CacheData {
 
 pub struct AppState {
     pub config: Config,
-    pub http_client: reqwest::Client,
-    /// Signs the session cookies; new at every start, which signs everyone out.
-    pub session_key: aws_lc_rs::hmac::Key,
+    pub auth: oidc_login::axum::OidcAuth,
     pub cache: Arc<RwLock<CacheData>>,
     pub stats: Arc<crate::stats::StatsStore>,
 }

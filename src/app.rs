@@ -50,8 +50,12 @@ impl Elaine {
             );
         }
 
-        let session_key = aws_lc_rs::hmac::Key::generate(aws_lc_rs::hmac::HMAC_SHA256, &aws_lc_rs::rand::SystemRandom::new())
-            .map_err(|_| anyhow::anyhow!("No randomness for the session key"))?;
+        let auth = oidc_login::axum::OidcAuth::new(self.config.login.clone())
+            .map_err(|e| anyhow::anyhow!("Invalid login configuration: {e}"))?
+            .cookie_prefix("elaine")
+            .api_prefix("/api/")
+            .title("Elaine")
+            .favicon("/favicon.svg");
 
         let initial_data = fs::read_to_string(&stats_file).unwrap_or_else(|_| "[]".to_string());
         let initial_projects: Vec<crate::scanners::RepoStats> = serde_json::from_str(&initial_data).unwrap_or_default();
@@ -110,8 +114,7 @@ impl Elaine {
 
         let app_state = Arc::new(AppState {
             config: self.config.clone(),
-            http_client: reqwest::Client::new(),
-            session_key,
+            auth,
             cache: projects_cache,
             stats: Arc::clone(&self.stats),
         });

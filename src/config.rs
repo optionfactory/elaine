@@ -1,18 +1,5 @@
 use serde::Deserialize;
 
-/// The Google OAuth client the dashboard signs in with, like the `[login]` of optionfactory-posture.
-#[derive(Deserialize, Clone)]
-#[serde(deny_unknown_fields)]
-pub struct LoginConfig {
-    pub client_id: String,
-    pub client_secret: String,
-    /// `https://<host>`, where Google sends the browser back after the login.
-    pub public_url: String,
-    /// Google Workspace domain: Google offers only its accounts (`hd`), and only its ID tokens are accepted. Required:
-    /// without it any Google account would sign in.
-    pub domain: String,
-}
-
 /// Where `elaine push` sends the scan results.
 #[derive(Deserialize, Clone)]
 pub struct RemoteConfig {
@@ -67,7 +54,7 @@ pub struct Config {
     #[serde(default = "default_data_dir")]
     pub data_dir: std::path::PathBuf,
     /// Without it, the dashboard is served to anyone who reaches it.
-    pub login: Option<LoginConfig>,
+    pub login: Option<oidc_login::Config>,
     /// Token `serve` requires to accept pushed scan results; pushing is refused when absent.
     pub push_token: Option<String>,
     /// When set, `scan` pushes its results to this server, and `push` becomes available.

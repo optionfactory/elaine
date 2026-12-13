@@ -34,15 +34,20 @@ Create an `elaine.conf.json` file in the directory where you run the tool:
   "address": "127.0.0.1",
   "port": 8000,
   "login": {
+    "issuer": "https://accounts.google.com",
     "client_id": "{{ID}}.apps.googleusercontent.com",
     "client_secret": "{{SECRET}}",
     "public_url": "https://elaine.your-organization.com",
-    "domain": "your-organization.com"
+    "auth_params": {
+      "hd": "your-organization.com",
+      "prompt": "select_account"
+    },
+    "allow": "claims.email_verified == true && 'hd' in claims && claims.hd == 'your-organization.com'"
   }
 }
 ```
 
-All fields except `organization` are optional: `data_dir` defaults to `data`, the server binds to `127.0.0.1:8000`, `github_token` can be set here or resolved from the environment, and omitting `login` serves the dashboard without authentication. Within `login` every field is required, `domain` included: without it any Google account would sign in. The file holds the tokens and the login secret: elaine refuses to start when every user of the machine can read it (its group may). What it writes in `data_dir` (the scan data, the images, what the last push brought, the logs) is readable only by its own user: files 0600, directories 0700; `data_dir` itself is left as the deployment sets it. Unknown fields are refused.
+All fields except `organization` are optional: `data_dir` defaults to `data`, the server binds to `127.0.0.1:8000`, `github_token` can be set here or resolved from the environment, and omitting `login` serves the dashboard without authentication. Within `login` (`oidc_login::Config`), `issuer`, `client_id`, `client_secret`, `public_url` and `allow` are required: `allow` is a CEL expression evaluated against `claims`, failing closed on missing claims or errors. The file holds the tokens and the login secret: elaine refuses to start when every user of the machine can read it (its group may). What it writes in `data_dir` (the scan data, the images, what the last push brought, the logs) is readable only by its own user: files 0600, directories 0700; `data_dir` itself is left as the deployment sets it. Unknown fields are refused.
 
 `manifests_repository` names the repository of the organization that holds the manifests of the repositories that
 cannot carry their own (see "Central manifests repository" under "Repository Manifests"). It defaults to
@@ -51,7 +56,7 @@ that turns the central manifests off.
 
 The pages load nothing from elsewhere: `ftl` and `httpc` (from [fml](https://github.com/optionfactory/fml), version 9.0.0) are in `src/frontend/vendor/`, built into the binary and pinned by their hash in each page; updating fml means copying its two `dist` files there and updating the hashes. The three fonts, Space Grotesk, Inter and JetBrains Mono, are in `src/frontend/vendor/fonts/`: the latin `woff2` files served by Google Fonts, under the SIL Open Font License (`OFL.txt` next to them), built into the binary like the rest. Every page carries a Content-Security-Policy that runs only the site's own scripts and, by their hash, the inline scripts of that page, and takes fonts only from the site; every response says `nosniff` and sends no referrer, and the API is never cached.
 
-With `login`, the whole dashboard (pages, assets and API) requires a Google login of `domain`: the authorization code flow with PKCE, then a session cookie valid for 12 hours (`__Host-` prefixed), signed with a key generated at every start (a restart signs everyone out). Sign-ins and refused logins are logged with the email. Only `/favicon.svg` and the pushes to `/api/snapshot` stay public. The OAuth client needs one authorized redirect URI, `<public_url>/oidc/callback`; `/logout` signs out.
+With `login` (handled by [`oidc-login`](https://github.com/optionfactory/oidc-login)), the whole dashboard (pages, assets and API) requires an account accepted by `login.allow`: discovery from `<issuer>/.well-known/openid-configuration`, authorization code flow with PKCE (`S256`), `state` and `nonce`, then a session cookie valid for 12 hours by default (`__Host-elaine_session`), signed with a key generated at every start (a restart signs everyone out). Sign-ins and refused logins are logged with the user identity. Only `/favicon.svg` and the pushes to `/api/snapshot` stay public. The OIDC client needs one authorized redirect URI, `<public_url>/oidc/callback`; `/logout` signs out.
 
 ### Signing in as a GitHub App
 

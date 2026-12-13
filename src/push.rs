@@ -162,8 +162,7 @@ mod tests {
         let stats = Arc::new(StatsStore::new(data_dir.path()).unwrap());
         let state = Arc::new(AppState {
             config,
-            http_client: reqwest::Client::new(),
-            session_key: aws_lc_rs::hmac::Key::new(aws_lc_rs::hmac::HMAC_SHA256, b"test"),
+            auth: oidc_login::axum::OidcAuth::new(None).unwrap(),
             cache: Arc::new(RwLock::new(CacheData {
                 projects: vec![],
                 images: Default::default(),
