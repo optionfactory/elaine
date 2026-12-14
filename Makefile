@@ -8,7 +8,7 @@ SCANNER_VERSION=1
 #software versions of the scanner image
 
 # the docker-machines release it is built on
-MACHINES_VERSION=263
+MACHINES_VERSION=264
 NODE_VERSION=26.15.0
 GO_VERSION=1.27.5
 RUST_VERSION=1.100.1
