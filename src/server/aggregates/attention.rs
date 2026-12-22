@@ -25,6 +25,10 @@ pub enum AttentionRow {
         repositories: usize,
         critical: usize,
     },
+    /// Live repositories with a file that has a secret inside.
+    CommittedSecrets {
+        count: usize,
+    },
     /// Live repositories with at least one failed check.
     ScannerFailures {
         count: usize,
@@ -132,6 +136,12 @@ impl Attention {
             });
         }
 
+        if !aggregates.security.secrets.is_empty() {
+            rows.push(AttentionRow::CommittedSecrets {
+                count: aggregates.security.secrets.len(),
+            });
+        }
+
         let failing = live
             .iter()
             .filter(|p| p.health.values().flat_map(|checks| checks.values()).any(|s| *s == CheckStatus::Failed))
@@ -183,6 +193,7 @@ impl Attention {
 mod tests {
     use super::*;
     use crate::alert::{LastPushImageVulnerability, LastPushVulnerability};
+    use crate::scanners::secrets::{SecretFile, SecretKind};
     use crate::server::aggregates::testutil::{repo, with_manifest};
 
     fn calculate(projects: &[RepoStats], last_push: Option<&LastPush>) -> Attention {
@@ -195,6 +206,12 @@ mod tests {
         let svc = with_manifest(repo("svc", false), pending);
         let mut failing = repo("failing", false);
         failing.record_check(ScannerKind::Npm, "vulns", CheckStatus::Failed);
+        failing.committed_secrets = ["a.key", "b.key"]
+            .map(|file| SecretFile {
+                kind: SecretKind::PrivateKey,
+                file: file.into(),
+            })
+            .into();
         let ended = with_manifest(repo("ended", false), r#"{ "schema_version": 1, "name": "ended", "lifecycle": "end-of-life" }"#);
         let fork = RepoStats {
             fork: true,
@@ -235,6 +252,7 @@ mod tests {
                     repositories: 2,
                     critical: 1
                 },
+                AttentionRow::CommittedSecrets { count: 1 },
                 AttentionRow::ScannerFailures { count: 3 },
                 AttentionRow::EndOfLifeNotArchived { count: 1 },
                 AttentionRow::UnclassifiedForks { count: 1 },

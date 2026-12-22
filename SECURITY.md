@@ -27,7 +27,8 @@ names and scanner output are shown to every employee and sent in the alert mails
 - **In `data_dir`**: `stats.json`, for every repository of the organization, private ones included: name,
   description, GitHub URL, dates, flags, the whole manifest (stewards, domains, environments, compliance answers,
   sensitivity), paths of configuration files, container images run and built on, vulnerable and outdated dependencies, pinned
-  Ansible collections (without the credentials a git address may carry); `images.json`,
+  Ansible collections (without the credentials a git address may carry), the names of the files with a private key or a
+  Terraform secret in clear, so where to look for whoever can also read the repository; `images.json`,
   the vulnerabilities of each image; `last-push.json`, what the last push brought that the one before it did not have
   (repository and image names, packages, versions, advisories) and when it arrived; `stats/logs/<repo>/<scanner>.log`,
   the raw output of the build tools on the scanning machine. Elaine writes them readable only by its own user (files
@@ -37,8 +38,8 @@ names and scanner output are shown to every employee and sent in the alert mails
 - **In the key file of the GitHub App**, when `sync` signs in as one (`github_app`): refused the same way when every
   user can read it. The token it obtains lives one hour and stays in memory.
 - **In memory**: the key that signs the sessions, new at every start.
-- **Not held**: source code, the list of dependencies checked against OSV (kept on the scanning machine), any list of
-  users or record of page views. A session is only a signed email and expiry in the browser.
+- **Not held**: source code, what the files with a committed secret hold, the list of dependencies checked against OSV
+  (kept on the scanning machine), any list of users or record of page views. A session is only a signed email and expiry in the browser.
 
 ## Who can do what
 

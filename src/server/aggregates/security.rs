@@ -1,5 +1,6 @@
 use super::{RepoRef, manifest_meta, tier_weight};
 use crate::images::{ImageScan, ImageSummary, ImageVulnerability};
+use crate::scanners::secrets::SecretFile;
 use crate::scanners::{CheckStatus, RepoStats, ScannerKind};
 use crate::schema::{ElaineManifest, ExposureType, LifecycleType, ProjectType, ServiceTier};
 use serde::Serialize;
@@ -9,6 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct Security {
     /// One row per (repository, scanner) pair with failed checks.
     pub failures: Vec<FailureRow>,
+    /// Live repositories with a file that has a secret inside, the most critical tier first.
+    pub secrets: Vec<SecretsRow>,
     /// Live repositories with known vulnerabilities, sorted by those in what they ship.
     pub vulns: Vec<VulnsRow>,
     /// Live repositories with outdated dependencies, sorted by count.
@@ -39,6 +42,14 @@ pub struct FailureRow {
     pub unclassified_fork: bool,
     pub scanner: ScannerKind,
     pub checks: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SecretsRow {
+    pub name: String,
+    pub html_url: String,
+    pub tier: Option<ServiceTier>,
+    pub files: Vec<SecretFile>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -285,6 +296,18 @@ impl Security {
             .collect();
         vulns.sort_by_key(|r| std::cmp::Reverse((r.vulns, r.build_only)));
 
+        let mut secrets: Vec<SecretsRow> = live
+            .iter()
+            .filter(|p| !p.committed_secrets.is_empty())
+            .map(|p| SecretsRow {
+                name: p.name.clone(),
+                html_url: p.html_url.clone(),
+                tier: p.manifest.as_ref().and_then(|m| m.tier),
+                files: p.committed_secrets.clone(),
+            })
+            .collect();
+        secrets.sort_by(|a, b| b.tier.map(tier_weight).cmp(&a.tier.map(tier_weight)).then_with(|| a.name.cmp(&b.name)));
+
         let mut outdated: Vec<OutdatedRow> = live
             .iter()
             .filter_map(|p| {
@@ -356,6 +379,7 @@ impl Security {
 
         Self {
             failures,
+            secrets,
             vulns,
             outdated,
             artifacts,

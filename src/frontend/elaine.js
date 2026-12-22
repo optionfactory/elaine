@@ -242,3 +242,9 @@ function exactTime(iso) {
 }
 
 export { Spinner, InfiniteScroller, authenticate, projects, Dialog, setupNavSpy, showFirstRows, repositoryHref, stewardHref, relativeTime, exactTime }
+
+/// What each kind of committed secret is called.
+export const SECRET_KINDS = {
+    'private-key': 'private key in clear',
+    'terraform-state': 'Terraform state with a readable secret',
+};

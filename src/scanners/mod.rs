@@ -11,6 +11,7 @@ pub mod pathcollector;
 mod pinch;
 pub mod recheck;
 mod rust;
+pub mod secrets;
 
 use crate::github::GithubRepository;
 use crate::sandbox::TarballSandbox;
@@ -25,6 +26,7 @@ use crate::scanners::npm::NpmScanner;
 use crate::scanners::pathcollector::{PathCollector, Pattern};
 use crate::scanners::pinch::PinchScanner;
 use crate::scanners::rust::RustScanner;
+use crate::scanners::secrets::{SecretFile, SecretsScanner};
 use crate::schema::LifecycleType;
 use indicatif::ProgressBar;
 use serde::{Deserialize, Serialize};
@@ -96,8 +98,9 @@ pub struct BaseImage {
 
 /// Raised when the scanners change what they find: a repository scanned with an older format is scanned again even
 /// when it did not change. 2: shipped or build only, Go modules compiled only. 3: forks with a manifest are scanned. 4: the pinned
-/// Ansible collections. 5: the images of the compose files and the bases of the Dockerfiles.
-pub const SCAN_FORMAT: u32 = 5;
+/// Ansible collections. 5: the images of the compose files and the bases of the Dockerfiles. 6:
+/// the committed secrets.
+pub const SCAN_FORMAT: u32 = 6;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct RepoStats {
@@ -135,6 +138,9 @@ pub struct RepoStats {
     //
     pub vulnerabilities: Option<Vec<Vulnerability>>,
     pub outdated_dependencies: Option<Vec<OutdatedDependency>>,
+    /// The files with a secret inside. Missing, so empty, in the scans of earlier releases.
+    #[serde(default)]
+    pub committed_secrets: Vec<SecretFile>,
     /// What each scanner checked against OSV, when the check succeeded; saved apart, never pushed.
     #[serde(skip)]
     pub checked_dependencies: BTreeMap<ScannerKind, Vec<Dependency>>,
@@ -186,6 +192,7 @@ impl RepoStats {
             legopfa_confs: Vec::new(),
             vulnerabilities: None,
             outdated_dependencies: None,
+            committed_secrets: Vec::new(),
             checked_dependencies: BTreeMap::new(),
         }
     }
@@ -440,6 +447,7 @@ pub fn scan_repository(
         Box::new(NpmScanner),
         Box::new(AnsibleScanner),
         Box::new(LegopfaScanner),
+        Box::new(SecretsScanner),
     ];
 
     let mut collector = PathCollector::new();

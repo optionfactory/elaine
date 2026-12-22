@@ -106,7 +106,7 @@
             data_residency: 'Data residency',
             ads: 'ADS',
         };
-        const HEADLINES = ['Nothing needs attention', 'One thing to look at', 'Two things to look at', 'Three things to look at', 'Four things to look at', 'Five things to look at', 'Six things to look at'];
+        const HEADLINES = ['Nothing needs attention', 'One thing to look at', 'Two things to look at', 'Three things to look at', 'Four things to look at', 'Five things to look at', 'Six things to look at', 'Seven things to look at'];
         const SHOWN = 6;
         const counted = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 
@@ -131,6 +131,12 @@
                 line: `In ${counted(r.repositories, 'repository', 'repositories')}, ${r.critical} of them tier 1 or 2: update what brings them.`,
                 pill: 'New',
                 href: 'security.html#vulns',
+            }),
+            'committed-secrets': r => ({
+                title: 'Repositories with a secret in their files',
+                line: 'Replace the key or the password, then take it out: whoever read the repository has it.',
+                pill: 'To replace',
+                href: 'security.html#secrets',
             }),
             'scanner-failures': r => ({
                 title: 'Scanner failures',

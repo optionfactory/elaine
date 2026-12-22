@@ -36,6 +36,7 @@
         <nav aria-label="Sections">
             <a href="#risk">Risk matrix</a>
             <a href="#failures">Scanner failures</a>
+            <a href="#secrets">Secrets</a>
             <a href="#vulns">Vulnerabilities</a>
             <a href="#images">Container images</a>
             <a href="#outdated">Outdated</a>
@@ -95,6 +96,21 @@
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
         </failures-grid>
+    </section>
+
+    <section id="secrets">
+        <section-title>
+            <h2>Committed secrets</h2>
+            <p>
+                Files with a private key in clear, outside source code, tests and local development, or a Terraform
+                state with a readable password. Other passwords and what was deleted but stays in the history are not
+                looked for. Taking a file out is not enough: the secret has to be replaced.
+            </p>
+        </section-title>
+
+        <secrets-grid>
+            <skeleton-row></skeleton-row>
+        </secrets-grid>
     </section>
 
     <section id="vulns">
@@ -259,6 +275,26 @@
         </table>
     </template>
 
+    <template id="secrets-template">
+        <p class="nothing" data-tpl-if="self.length == 0">No repository has one.</p>
+        <table class="listing stacks" data-tpl-if="self.length > 0">
+            <thead>
+                <tr>
+                    <th scope="col">Repository</th>
+                    <th scope="col">Files</th>
+                    <th scope="col">Tier</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr data-tpl-each="self" data-tpl-var="r">
+                    <td class="repository"><a class="name" data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></td>
+                    <td class="package"><span data-tpl-each="r.files" data-tpl-var="f"><span class="code strong">{{ f.file }}</span><small>{{ f.what }}</small></span></td>
+                    <td>{{ r.tier_text }}</td>
+                </tr>
+            </tbody>
+        </table>
+    </template>
+
     <template id="vulns-template">
         <table class="listing stacks">
             <thead>
@@ -389,7 +425,7 @@
 
     <script type="module">
         import { Templates, registry } from "ftl";
-        import { authenticate, Dialog, setupNavSpy, showFirstRows, repositoryHref } from "/elaine.js";
+        import { authenticate, Dialog, setupNavSpy, showFirstRows, repositoryHref, SECRET_KINDS } from "/elaine.js";
 
         registry.defineModule('elaine', { repositoryHref });
 
@@ -452,6 +488,7 @@
         const withTierText = rows => rows.map(r => ({ ...r, tier_text: r.tier ? tierText(r.tier) : 'unspecified' }));
         Templates.fromSelector('#failures-template').withOverlay(withTierText(s.failures)).renderToSelector('failures-grid');
         showFirstRows('failures-grid');
+        Templates.fromSelector('#secrets-template').withOverlay(withTierText(s.secrets).map(r => ({ ...r, files: r.files.map(f => ({ file: f.file, what: SECRET_KINDS[f.kind] ?? f.kind })) }))).renderToSelector('secrets-grid');
         Templates.fromSelector('#vulns-template').withOverlay(withTierText(s.vulns)).renderToSelector('vulns-grid');
         showFirstRows('vulns-grid');
         Templates.fromSelector('#images-template').withOverlay(s.images).renderToSelector('images-grid');

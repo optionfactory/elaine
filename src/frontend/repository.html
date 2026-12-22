@@ -76,6 +76,14 @@
                 <build-only-grid></build-only-grid>
             </section>
 
+            <section id="secrets" hidden>
+                <section-title>
+                    <h2>Committed secrets</h2>
+                    <p>Taking a file out is not enough: the secret has to be replaced.</p>
+                </section-title>
+                <secrets-grid></secrets-grid>
+            </section>
+
             <section id="images">
                 <section-title>
                     <h2>Container images</h2>
@@ -213,6 +221,23 @@
                 </tbody>
             </table>
         </scroll-box>
+    </template>
+
+    <template id="secrets-template">
+        <table class="listing stacks">
+            <thead>
+                <tr>
+                    <th scope="col">File</th>
+                    <th scope="col">What it holds</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr data-tpl-each="self" data-tpl-var="s">
+                    <td class="code strong">{{ s.file }}</td>
+                    <td>{{ s.what }}</td>
+                </tr>
+            </tbody>
+        </table>
     </template>
 
     <template id="vulnerabilities-template">
@@ -397,7 +422,7 @@
 
     <script type="module">
         import { Templates } from "ftl";
-        import { authenticate, Dialog, setupNavSpy, showFirstRows, stewardHref, relativeTime, exactTime } from "/elaine.js";
+        import { authenticate, Dialog, setupNavSpy, showFirstRows, stewardHref, relativeTime, exactTime, SECRET_KINDS } from "/elaine.js";
 
         const { http } = await authenticate();
 
@@ -658,6 +683,8 @@
             }
             document.querySelector('vulnerabilities-grid').replaceChildren(shipped);
             showFirstRows('vulnerabilities-grid', FIRST_ROWS);
+            document.querySelector('#secrets').hidden = view.committed_secrets.length === 0;
+            Templates.fromSelector('#secrets-template').withOverlay(view.committed_secrets.map(s => ({ file: s.file, what: SECRET_KINDS[s.kind] ?? s.kind }))).renderToSelector('secrets-grid');
             document.querySelector('#build-only').hidden = view.build_only_packages.length === 0;
             Templates.fromSelector('#packages-template').withOverlay(view.build_only_packages).renderToSelector('build-only-grid');
             showFirstRows('build-only-grid', FIRST_ROWS);
