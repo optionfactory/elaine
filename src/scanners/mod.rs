@@ -1,4 +1,5 @@
 mod ansible;
+pub mod collections;
 mod docker;
 mod elaine;
 mod go;
@@ -77,8 +78,9 @@ pub struct OutdatedDependency {
 }
 
 /// Raised when the scanners change what they find: a repository scanned with an older format is scanned again even
-/// when it did not change. 2: shipped or build only, Go modules compiled only. 3: forks with a manifest are scanned.
-pub const SCAN_FORMAT: u32 = 3;
+/// when it did not change. 2: shipped or build only, Go modules compiled only. 3: forks with a manifest are scanned. 4: the pinned
+/// Ansible collections.
+pub const SCAN_FORMAT: u32 = 4;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct RepoStats {
@@ -105,6 +107,9 @@ pub struct RepoStats {
     pub health: BTreeMap<ScannerKind, BTreeMap<String, CheckStatus>>,
     pub containers: Option<Vec<String>>,
     pub ansible_confs: Vec<PathBuf>,
+    /// Missing, so empty, in the scans of earlier releases.
+    #[serde(default)]
+    pub ansible_collections: Vec<collections::PinnedCollection>,
     pub docker_files: Vec<PathBuf>,
     pub legopfa_confs: Vec<PathBuf>,
     //
@@ -154,6 +159,7 @@ impl RepoStats {
             health: BTreeMap::new(),
             containers: None,
             ansible_confs: Vec::new(),
+            ansible_collections: Vec::new(),
             docker_files: Vec::new(),
             legopfa_confs: Vec::new(),
             vulnerabilities: None,

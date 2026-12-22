@@ -13,6 +13,7 @@ What `serve` holds, who can do what with it and the known limits: [SECURITY.md](
 * Read access to the repositories of the target organization: a GitHub App installed on it (see "Signing in as a GitHub App"), or a personal access token, provided via the `GITHUB_TOKEN` or `GH_TOKEN` environment variables or by having an active `gh auth token` session.
 * An `elaine.conf.json` configuration file in the working directory.
 * The ecosystem tools the scanners invoke: `mvn`, `npm`, `go`, and `cargo` with [`cargo-outdated`](https://github.com/kbknapp/cargo-outdated) (only needed for repositories using that ecosystem).
+* `git`, to read the versions of the Ansible collections installed from a git repository.
 * For the container images: `docker` with `buildx`, and [`grype`](https://github.com/anchore/grype), which keeps its own vulnerability database (a few GB, updated at every scan; one whose checksum fails, after a download cut short, is deleted and downloaded again). Without them every image shows as failed, and the rest of the scan goes on.
 
 ## Installation
@@ -230,7 +231,7 @@ The three main phases in detail:
 
    When a check fails (tool missing, unparseable lockfile, OSV unreachable), the failure is recorded per repo and scanner, and the command's full output is kept in `data/stats/logs/<repo>/<scanner>.log`. The dashboard's Security page lists all failures and lets you inspect the logs.
 
-   A repository that did not change since its last scan (its central manifest included), and whose checks all passed, is not unpacked again. Its dependencies are still checked against OSV at every scan, in one batch for all such repositories, from the list each scanner recorded at the last full scan (`data/stats/dependencies/<repo>.json`, kept on the scanning machine and never pushed): new advisories hit dependencies that did not change. For Maven the list comes from `anarchitect-dependencies.json`, written by anarchitect since 1.17; with an earlier anarchitect, the Maven vulnerabilities of an unchanged repository stay as the last full scan found them. If OSV cannot be reached, the repositories keep the vulnerabilities they had. A repository last scanned by a release whose scanners found things differently is scanned again in full, changed or not.
+   A repository that did not change since its last scan (its central manifest included), and whose checks all passed, is not unpacked again. Its dependencies are still checked against OSV at every scan, in one batch for all such repositories, from the list each scanner recorded at the last full scan (`data/stats/dependencies/<repo>.json`, kept on the scanning machine and never pushed): new advisories hit dependencies that did not change. For Maven the list comes from `anarchitect-dependencies.json`, written by anarchitect since 1.17; with an earlier anarchitect, the Maven vulnerabilities of an unchanged repository stay as the last full scan found them. If OSV cannot be reached, the repositories keep the vulnerabilities they had. The versions of the Ansible collections are compared at every scan too, for every repository. A repository last scanned by a release whose scanners found things differently is scanned again in full, changed or not.
 
    A fork is scanned only when it has a manifest, its own or a central one: with it, the organization declares the fork its own, and it is scanned like any other repository. A live fork without a manifest is an *unclassified fork*: every scanner but the one that looks for a manifest skips it (dependencies, Docker files, `pinch.yaml`, Ansible playbooks, legopfa configurations), so elaine knows nothing of its vulnerabilities nor of the images it runs. The central manifests repository is the place for the manifest of a fork: an `elaine.yaml` committed in a fork diverges from upstream and ends up in the pull requests sent upstream. A parked fork from which nothing is shipped is better archived. The first scan of a fork that gets a manifest reports upstream's vulnerabilities as the organization's, which is right when the organization ships it; the alert mails say nothing of that first scan, since the previous push did not scan the fork, and announce what is new from the next one.
 
@@ -350,3 +351,22 @@ inventory (the `group_vars` and `host_vars` in the same directory): one image pe
 with different tags give two images. Only plain dotted lookups are resolved; an image with a filter or a loop variable
 (`{{ item.image }}`) is left out, and the repository shows a failed `ansible`/`containers` check that lists it.
 Symbolic links are not followed.
+
+### Ansible collections
+
+Elaine reads the collections a repository pins in its requirements files: the YAML files, whatever their name and with
+or without an `ansible.cfg` next to them, that have a `collections` list. Each version is compared with the latest one,
+and the ones behind are listed with the outdated dependencies:
+
+* a collection of [Ansible Galaxy](https://galaxy.ansible.com) (`community.docker`), with the latest version there;
+* a collection installed from a git repository (`type: git`), with its highest tag that is a version (`5.3.1`,
+  `v5.3.1`), read with `git ls-remote`. It is listed by the address of the repository, once for all the collections it
+  holds, since they share its tags.
+
+Every source is asked once per scan. When one does not answer, the repositories that use it show a failed
+`ansible`/`outdated` check.
+
+Left out, without a failed check: a collection with a range, a branch or no version, which has no single version to
+compare; one from another Galaxy server, an archive or a directory; one from git over another protocol than https. A
+private git repository is read only if the git of the scanning machine has its own credentials for it: elaine neither
+passes its GitHub token nor uses credentials written in the requirements file.

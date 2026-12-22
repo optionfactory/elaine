@@ -1,8 +1,10 @@
+use crate::scanners::collections::pinned_collections;
 use crate::scanners::pathcollector::Pattern;
 use crate::scanners::{CheckStatus, RepoStats, ScanContext, Scanner, ScannerKind};
 use regex::Regex;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub struct AnsibleScanner;
@@ -20,6 +22,7 @@ impl Scanner for AnsibleScanner {
         if stats.is_out_of_scope() {
             return Ok(());
         }
+        read_requirements(ctx, stats);
         let Some(confs) = ctx.matches.get("ansible_confs").filter(|confs| !confs.is_empty()) else {
             return Ok(());
         };
@@ -51,6 +54,29 @@ impl Scanner for AnsibleScanner {
             stats.record_check(ScannerKind::Ansible, "containers", CheckStatus::Failed);
         }
         Ok(())
+    }
+}
+
+/// The requirements files go by any name and also sit in repositories whose `ansible.cfg` is generated, so not
+/// committed: they are looked for in every YAML file, by the `collections` key at the start of a line.
+fn read_requirements(ctx: &ScanContext, stats: &mut RepoStats) {
+    for path in ctx.matches.get("yaml_files").into_iter().flatten() {
+        // a symbolic link could point outside the unpacked archive
+        if !ctx.root.join(path).symlink_metadata().is_ok_and(|meta| meta.file_type().is_file()) {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(ctx.root.join(path)) else { continue };
+        if !text.lines().any(|line| line.starts_with("collections:")) {
+            continue;
+        }
+        let Ok(document) = serde_saphyr::from_str::<Value>(&text) else { continue };
+        let pinned = pinned_collections(path, &document);
+        if !pinned.is_empty()
+            && let Ok(Some(mut log)) = ctx.open_log("ansible")
+        {
+            let _ = writeln!(log, "> {} collections pinned in {}", pinned.len(), path.display());
+        }
+        stats.ansible_collections.extend(pinned);
     }
 }
 

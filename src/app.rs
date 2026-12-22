@@ -9,6 +9,7 @@ use anyhow::{Context, Result};
 use indicatif::{MultiProgress, ProgressBar, ProgressStyle};
 use std::collections::HashSet;
 use std::fs;
+use std::io::Write;
 use std::sync::Arc;
 use tokio::sync::{RwLock, Semaphore};
 
@@ -304,6 +305,7 @@ impl Elaine {
             .filter(|r| self.stats.is_scan_fresh(&r.name, &r.updated_at, &r.pushed_at, &central_manifests))
             .map(|r| r.name.clone())
             .collect();
+        let names: Vec<String> = repos.keys().cloned().collect();
         let total = repos.len() as u64;
 
         let sem = Arc::new(Semaphore::new(worker_count.max(1)));
@@ -400,6 +402,9 @@ impl Elaine {
                 format!("🔥 Recheck of the unchanged repositories failed, they keep their vulnerabilities: {e:#}"),
             );
         }
+        if let Err(e) = self.check_collections(&names).await {
+            crate::progress::say(&pb, format!("🔥 The versions of the Ansible collections were not checked: {e:#}"));
+        }
         let latest_path = self.stats.aggregate_scans()?;
         crate::progress::say(&pb, format!("Successfully created aggregated data at {:?}", latest_path));
         pb.finish_and_clear();
@@ -463,6 +468,46 @@ impl Elaine {
             Ok(())
         })
         .await?
+    }
+
+    /// Every run, not only for the repositories that changed: a new version of a collection leaves behind the ones that
+    /// did not.
+    async fn check_collections(&self, names: &[String]) -> Result<()> {
+        let mut repos = Vec::new();
+        for name in names {
+            // missing when the first scan of the repository failed
+            let Ok(data) = fs::read_to_string(self.stats.project_file_path(name)) else {
+                continue;
+            };
+            let repo: crate::scanners::RepoStats = serde_json::from_str(&data)?;
+            if !repo.ansible_collections.is_empty() {
+                repos.push(repo);
+            }
+        }
+        let sources: std::collections::BTreeSet<_> = repos.iter().flat_map(|r| &r.ansible_collections).map(|c| c.source.clone()).collect();
+        if sources.is_empty() {
+            return Ok(());
+        }
+        eprintln!("Checking the versions of {} Ansible collections...", sources.len());
+        let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20)).build()?;
+        let latest = crate::scanners::collections::latest_versions(&http, sources).await;
+        for reason in latest.values().filter_map(|version| version.as_ref().err()) {
+            eprintln!("🔥 {reason}");
+        }
+        for mut repo in repos {
+            let failures = crate::scanners::collections::compare(&mut repo, &latest);
+            if !failures.is_empty() {
+                let mut log = fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(self.stats.repo_logs_dir(&repo.name).join("ansible.log"))?;
+                for reason in &failures {
+                    writeln!(log, "! {reason}")?;
+                }
+            }
+            self.stats.save_project_scan(&repo)?;
+        }
+        Ok(())
     }
 
     /// Every run, not only for the repositories that changed: new advisories hit images that did not.

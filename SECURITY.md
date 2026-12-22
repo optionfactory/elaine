@@ -26,7 +26,8 @@ names and scanner output are shown to every employee and sent in the alert mails
 
 - **In `data_dir`**: `stats.json`, for every repository of the organization, private ones included: name,
   description, GitHub URL, dates, flags, the whole manifest (stewards, domains, environments, compliance answers,
-  sensitivity), paths of configuration files, container images, vulnerable and outdated dependencies; `images.json`,
+  sensitivity), paths of configuration files, container images, vulnerable and outdated dependencies, pinned
+  Ansible collections (without the credentials a git address may carry); `images.json`,
   the vulnerabilities of each image; `last-push.json`, what the last push brought that the one before it did not have
   (repository and image names, packages, versions, advisories) and when it arrived; `stats/logs/<repo>/<scanner>.log`,
   the raw output of the build tools on the scanning machine. Elaine writes them readable only by its own user (files
