@@ -80,7 +80,7 @@
                 <section-title>
                     <h2>Container images</h2>
                     <p>
-                        The images it runs, from its pinch configurations and Ansible playbooks. Only the
+                        The images it runs, from its pinch configurations, compose files and Ansible playbooks. Only the
                         vulnerabilities that already have a fix are listed, grouped by severity: a newer image removes them.
                     </p>
                 </section-title>
@@ -567,7 +567,7 @@
             const scanners = Object.keys(p.health ?? {}).length;
             const packages = groupedByKey(p.vulnerabilities, v => `${v.artifact}@${v.version}@${v.build_only}`, v => ({ artifact: v.artifact, version: v.version, scanner: v.scanner ?? '', build_only: v.build_only }))
                 .sort((a, b) => b.advisories.length - a.advisories.length || a.artifact.localeCompare(b.artifact));
-            const outdated = groupedByKey(p.outdated_dependencies, d => `${d.artifact}@${d.current}@${d.latest}`, d => ({ artifact: d.artifact, current: d.current, latest: d.latest, major: d.major, successors: (d.successors ?? []).map(name => name.split('/').pop()), scanner: d.scanner ?? d.kind }))
+            const outdated = groupedByKey(p.outdated_dependencies, d => `${d.artifact}@${d.current}@${d.latest}@${d.kind}`, d => ({ artifact: d.artifact, current: d.current, latest: d.latest, major: d.major, successors: (d.successors ?? []).map(name => name.split('/').pop()), scanner: d.scanner ?? d.kind }))
                 .sort((a, b) => a.artifact.localeCompare(b.artifact));
             const vulnerable_images = p.images
                 .filter(i => (p.image_vulnerabilities[i.image] ?? []).length > 0)

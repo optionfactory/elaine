@@ -521,11 +521,15 @@ impl Elaine {
                 continue;
             };
             let repo: crate::scanners::RepoStats = serde_json::from_str(&data)?;
-            if !repo.archived && repo.containers.as_ref().is_some_and(|images| !images.is_empty()) {
+            if !repo.archived && crate::image_versions::images_of(&repo).next().is_some() {
                 repos.push(repo);
             }
         }
-        let images: std::collections::BTreeSet<String> = repos.iter().flat_map(|r| r.containers.iter().flatten().cloned()).collect();
+        let images: std::collections::BTreeSet<String> = repos
+            .iter()
+            .flat_map(crate::image_versions::images_of)
+            .map(|(_, _, image)| image.to_string())
+            .collect();
         eprintln!("Checking the versions of {} container images...", images.len());
         let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20)).build()?;
         let published = crate::image_versions::published(&http, &images, &self.config.registries).await;

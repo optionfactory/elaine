@@ -168,7 +168,7 @@ rate limits the inspections) sends nothing either, rather than being compared wi
 
 ### Container images
 
-After the repositories, `scan` looks at every image the live repositories run (from their pinch configurations and Ansible playbooks), once
+After the repositories, `scan` looks at every image the live repositories run (from their pinch configurations, compose files and Ansible playbooks), once
 per image: it reads the SBOM the registry publishes for it with `docker buildx imagetools inspect` (the image is not
 pulled; for a multi-platform image, the `linux/amd64` one) and runs `grype --only-fixed` on it. Only the
 vulnerabilities that already have a fix are kept: the ones a newer image removes. An image whose registry publishes no
@@ -181,16 +181,20 @@ whose registry refuses the HEAD (a private one) is inspected every time, as befo
 from its last SBOM. An image whose registry answers that it does not have the tag is shown as such: it cannot be
 pulled. The results go to `images.json` next to `stats.json`, and travel in the push.
 
-The images behind are listed with the outdated dependencies of each repository. At every scan elaine asks each registry
+The images behind are listed with the outdated dependencies of each repository, and so are the base images of its
+Dockerfiles, marked as such: only their versions are compared, not their vulnerabilities, since the repository does not
+run them. At every scan elaine asks each registry
 for the tags of the image and compares only the ones of the same form: `8.12-alpine` is newer than `6.2-alpine`, `8.12`
 is something else. A tag that does not start with a number (`latest`, a code name, a commit) is not compared, nor is a
 date with a version. The newest tag of the major version in use, probably with security fixes, and the newest major
-version, an upgrade to plan, are shown apart: `17.6` has `17.12` and, marked as major, `19.0`. The major version is the
+version, an upgrade to plan, are shown apart: `17.6` has `17.12` and, marked as major, `19.0`. Elaine does not know which versions have long-term support: for
+`ubuntu:24.04` it shows `24.10`, which has not. The major version is the
 first number of the tag; an image whose numbered tags are all single numbers (`257`, `266`) numbers its builds, and has
 none. The numbers can also be in the name: for an image of Docker Hub, elaine looks for others of the same publisher
 named alike with higher numbers, raising one at a time from the left, so `debian12-postgres16` shows
 `debian13-postgres16` and `debian13-postgres19`; when no single step exists, the highest that lowers no number, so
-`debian12-jdk21-tomcat9` shows `debian13-jdk25-tomcat11`. The other registries do not list the images of a publisher. An image
+`debian12-jdk21-tomcat9` shows `debian13-jdk25-tomcat11`. The other registries do not list the images of
+a publisher, and Docker Hub only the first hundred with a similar name: past those, only the tags are compared. An image
 whose published versions cannot be read (built only locally, private without a login, rate limited) keeps what the
 last scan of its unchanged repository said, and is named on the console of the scan.
 
@@ -354,6 +358,17 @@ itself did not change.
 
 Elaine also detects [`pinch.yaml`](https://github.com/optionfactory/pinch) manifests (the process supervisor's workflow manifest) and deduces the Docker container images declared by `type: "docker"` processes, reporting them as container dependencies.
 
+### Dockerfiles and compose files
+
+The images of the services in a compose file (`docker-compose*.yml`, `compose.yml`, `compose.*.yml`, or `.yaml`) are
+images the repository runs, like the ones of `pinch.yaml`. A service with a `build` is left out: its `image` names what
+is built. Of a variable only the default written in the file is known (`${PG:-17.6}`): an image with a variable without
+one is left out, and the repository shows a failed `docker`/`containers` check that lists it.
+
+The images the stages of a Dockerfile start from (`Dockerfile`, `Containerfile`, `Dockerfile.*`, `*.Dockerfile`) are its
+base images. An `ARG` before the first `FROM` counts with its default; an image whose version only the build command
+gives is left out, without a failed check.
+
 ### Ansible playbooks
 
 In a repository with an `ansible.cfg`, Elaine reads the playbooks and task files under its directory (the YAML files
@@ -381,6 +396,7 @@ Every source is asked once per scan. When one does not answer, the repositories 
 `ansible`/`outdated` check.
 
 Left out, without a failed check: a collection with a range, a branch or no version, which has no single version to
-compare; one from another Galaxy server, an archive or a directory; one from git over another protocol than https. A
+compare; one from another Galaxy server, an archive or a directory; one from git over another protocol than https. The roles of a
+requirements file (`roles`) are not read. A
 private git repository is read only if the git of the scanning machine has its own credentials for it: elaine neither
 passes its GitHub token nor uses credentials written in the requirements file.

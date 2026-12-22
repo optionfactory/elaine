@@ -6,10 +6,20 @@ use reqwest::Url;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The `kind` of the outdated dependencies that are container images.
-const KIND: &str = "image";
-/// Far above what a registry pages today, and only there to end the reading of one that never stops.
-const MAX_PAGES: usize = 100;
+/// The `kind` of the outdated dependencies that are container images: run by the repository, or a Dockerfile's base.
+const RUN: &str = "image";
+const BASE: &str = "base image";
+/// Some registries give a hundred tags a page whatever they are asked, and hold tens of thousands: an image that goes
+/// over this is not compared, rather than slowing every scan down.
+const MAX_PAGES: usize = 20;
+
+/// Every image the repository runs or builds on, with its kind and where it is written: the repository itself for the
+/// ones it runs.
+pub fn images_of(repo: &RepoStats) -> impl Iterator<Item = (&'static str, String, &str)> {
+    let run = repo.containers.iter().flatten().map(|image| (RUN, repo.name.clone(), image.as_str()));
+    let bases = repo.base_images.iter().map(|base| (BASE, base.file.display().to_string(), base.image.as_str()));
+    run.chain(bases)
+}
 
 /// The tag an image is run at, also when a digest follows it: `None` when neither tells a version.
 fn tag(image: &str) -> Option<String> {
@@ -95,7 +105,11 @@ pub async fn published(
             let published = async {
                 Ok(Published {
                     tags: tags_of(http, name, logins).await?,
-                    successors: successors_of(http, name).await?,
+                    // the tags are compared all the same
+                    successors: successors_of(http, name).await.unwrap_or_else(|e| {
+                        eprintln!("[{name}] The images that succeed it are not known: {e:#}");
+                        Vec::new()
+                    }),
                 })
             };
             (name.to_string(), published.await.map_err(|e: anyhow::Error| format!("{e:#}")))
@@ -222,17 +236,19 @@ fn next_page(url: &Url, link: &str) -> anyhow::Result<Option<Url>> {
 /// Replaces the outdated images of the repository with the ones that have a newer version or a successor. An image
 /// whose published versions are not known this time keeps what the last scan said of it.
 pub fn compare(repo: &mut RepoStats, published: &BTreeMap<String, Result<Published, String>>) {
-    let run: BTreeSet<(String, String)> = repo
-        .containers
-        .iter()
-        .flatten()
-        .filter_map(|image| Some((without_tag(image).to_string(), tag(image)?)))
+    let used: BTreeSet<(&str, String, String, String)> = images_of(repo)
+        .filter_map(|(kind, place, image)| Some((kind, place, without_tag(image).to_string(), tag(image)?)))
         .collect();
     let known_now = |name: &String| published.get(name).and_then(|published| published.as_ref().ok());
     if let Some(known) = &mut repo.outdated_dependencies {
-        known.retain(|dep| dep.kind != KIND || (known_now(&dep.artifact).is_none() && run.contains(&(dep.artifact.clone(), dep.current.clone()))));
+        known.retain(|dep| {
+            let is_same = |(kind, place, name, current): &(&str, String, String, String)| {
+                (*kind, place, name, current) == (dep.kind.as_str(), &dep.project, &dep.artifact, &dep.current)
+            };
+            ![RUN, BASE].contains(&dep.kind.as_str()) || (known_now(&dep.artifact).is_none() && used.iter().any(is_same))
+        });
     }
-    for (name, current) in &run {
+    for (kind, place, name, current) in &used {
         let Some(Published { tags, successors }) = known_now(name) else { continue };
         let outdated = repo.outdated_dependencies.get_or_insert_default();
         let newer = newer(current, tags);
@@ -242,8 +258,8 @@ pub fn compare(repo: &mut RepoStats, published: &BTreeMap<String, Result<Publish
                 major: None,
             });
             outdated.push(OutdatedDependency {
-                project: repo.name.clone(),
-                kind: KIND.to_string(),
+                project: place.clone(),
+                kind: kind.to_string(),
                 artifact: name.clone(),
                 current: current.clone(),
                 latest,
@@ -343,6 +359,17 @@ mod tests {
         compare(&mut repo, &both);
         assert_eq!(artifacts(&repo), ["ghcr.io/acme/app", "postgres"]);
 
+        // the same image as the base of a Dockerfile is another entry, dropped once the Dockerfile leaves it
+        let base = |image: &str| crate::scanners::BaseImage {
+            file: "Dockerfile".into(),
+            image: image.into(),
+        };
+        repo.base_images = vec![base("postgres:17.6")];
+        compare(&mut repo, &both);
+        let of_postgres: Vec<_> = repo.outdated_dependencies.iter().flatten().filter(|dep| dep.artifact == "postgres").collect();
+        assert_eq!(of_postgres.iter().map(|dep| dep.project.as_str()).collect::<Vec<_>>(), ["Dockerfile", ""]);
+
+        repo.base_images = vec![base("alpine:3.21")];
         repo.containers = Some(vec!["postgres:17.6".into()]);
         compare(&mut repo, &BTreeMap::from([("postgres".into(), refused())]));
         assert_eq!(artifacts(&repo), ["postgres"]);
