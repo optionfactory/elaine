@@ -71,8 +71,13 @@ pub struct OutdatedDependency {
     pub kind: String,
     pub artifact: String,
     pub current: String,
+    /// Of the same major version for a container image: `current` itself when only `major` is newer.
     pub latest: String,
-    /// Missing in the results of earlier releases and in the JSON anarchitect writes for Maven.
+    /// The newest version of a newer major version. Told for the container images only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub major: Option<String>,
+    /// Missing in the results of earlier releases, in the JSON anarchitect writes for Maven, and for the container
+    /// images, compared after the scanners.
     #[serde(default)]
     pub scanner: Option<ScannerKind>,
 }

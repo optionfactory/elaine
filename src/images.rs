@@ -15,6 +15,8 @@ pub enum ImageScan {
     Scanned { vulnerabilities: Vec<ImageVulnerability> },
     /// The registry has no SBOM for the image; it is not pulled to make one.
     NoSbom,
+    /// The registry answers that it has no such tag: running the image needs another one.
+    NoTag,
     /// The registry, docker or grype failed.
     Failed { reason: String },
 }
@@ -53,7 +55,7 @@ impl Severity {
     }
 }
 
-/// What the dashboard shows of an image: `status` is `vulnerable`, `clean`, `no-sbom`, `failed`, or `unscanned` for an
+/// What the dashboard shows of an image: `status` is `vulnerable`, `clean`, `no-sbom`, `no-tag`, `failed`, or `unscanned` for an
 /// image the last scan or push did not cover.
 #[derive(Debug, Serialize, Clone, PartialEq)]
 pub struct ImageSummary {
@@ -79,6 +81,7 @@ impl ImageSummary {
         match scan {
             None => {}
             Some(ImageScan::NoSbom) => summary.status = "no-sbom",
+            Some(ImageScan::NoTag) => summary.status = "no-tag",
             Some(ImageScan::Failed { reason }) => {
                 summary.status = "failed";
                 summary.reason = Some(reason.clone());
@@ -161,7 +164,7 @@ pub fn docker_config(logins: &BTreeMap<String, RegistryLogin>) -> std::io::Resul
 
 /// Registry, repository and tag (or digest) of an image as docker reads its name: no registry means Docker Hub, and a
 /// single name there is an official image under `library/`.
-fn reference(image: &str) -> (String, String, String) {
+pub fn reference(image: &str) -> (String, String, String) {
     let (name, reference) = match image.split_once('@') {
         Some((name, digest)) => (name, digest.to_string()),
         None => {
@@ -188,8 +191,8 @@ fn reference(image: &str) -> (String, String, String) {
 /// What each image's tag points to now, by a HEAD request on its manifest, which Docker Hub does not count against
 /// its rate limit, with a token when the registry asks for one: of the login of that registry, anonymous without one.
 /// An image pinned by digest needs no request; one whose registry refuses (a private one without a login, or none
-/// reachable) is left out, and is inspected as before.
-pub async fn current_digests(http: &reqwest::Client, images: &BTreeSet<String>, logins: &BTreeMap<String, RegistryLogin>) -> BTreeMap<String, String> {
+/// reachable) is left out, and is inspected as before. `None` for a tag the registry says it does not have.
+pub async fn current_digests(http: &reqwest::Client, images: &BTreeSet<String>, logins: &BTreeMap<String, RegistryLogin>) -> BTreeMap<String, Option<String>> {
     let mut digests = BTreeMap::new();
     for image in images {
         if let Some(digest) = current_digest(http, image, logins).await {
@@ -199,32 +202,49 @@ pub async fn current_digests(http: &reqwest::Client, images: &BTreeSet<String>, 
     digests
 }
 
-async fn current_digest(http: &reqwest::Client, image: &str, logins: &BTreeMap<String, RegistryLogin>) -> Option<String> {
+async fn current_digest(http: &reqwest::Client, image: &str, logins: &BTreeMap<String, RegistryLogin>) -> Option<Option<String>> {
     let (registry, repository, reference) = reference(image);
-    let login = logins.get(if registry == DOCKER_HUB { "docker.io" } else { &registry });
     if reference.starts_with("sha256:") {
-        return Some(reference);
+        return Some(Some(reference));
     }
     let url = format!("https://{registry}/v2/{repository}/manifests/{reference}");
     let accept = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, \
                   application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json";
-    let head = |token: Option<String>| {
-        let request = http.head(&url).header(reqwest::header::ACCEPT, accept);
-        match token {
-            Some(token) => request.bearer_auth(token),
-            None => request,
-        }
-        .send()
-    };
-    let mut response = head(None).await.ok()?;
-    if response.status() == reqwest::StatusCode::UNAUTHORIZED {
-        let challenge = response.headers().get(reqwest::header::WWW_AUTHENTICATE)?.to_str().ok()?.to_string();
-        response = head(Some(registry_token(http, &challenge, login).await?)).await.ok()?;
+    let response = registry_response(http, &registry, logins, || http.head(&url).header(reqwest::header::ACCEPT, accept))
+        .await
+        .ok()?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Some(None);
     }
     if !response.status().is_success() {
         return None;
     }
-    response.headers().get("docker-content-digest")?.to_str().ok().map(str::to_string)
+    let digest = response.headers().get("docker-content-digest")?.to_str().ok()?;
+    Some(Some(digest.to_string()))
+}
+
+/// The answer to `request`, sent again with a token when the registry asks for one: of the login of that registry,
+/// anonymous without one.
+pub async fn registry_response(
+    http: &reqwest::Client,
+    registry: &str,
+    logins: &BTreeMap<String, RegistryLogin>,
+    request: impl Fn() -> reqwest::RequestBuilder,
+) -> reqwest::Result<reqwest::Response> {
+    let login = logins.get(if registry == DOCKER_HUB { "docker.io" } else { registry });
+    let response = request().send().await?;
+    if response.status() != reqwest::StatusCode::UNAUTHORIZED {
+        return Ok(response);
+    }
+    let challenge = response
+        .headers()
+        .get(reqwest::header::WWW_AUTHENTICATE)
+        .and_then(|header| header.to_str().ok());
+    let Some(challenge) = challenge else { return Ok(response) };
+    match registry_token(http, challenge, login).await {
+        Some(token) => request().bearer_auth(token).send().await,
+        None => Ok(response),
+    }
 }
 
 /// The token a `Bearer realm="...",service="...",scope="..."` challenge asks for. Without a login it is anonymous:
@@ -275,7 +295,7 @@ fn cached_sbom_path(cache_dir: &Path, image: &str) -> std::path::PathBuf {
 /// images that did not change.
 pub fn scan_images(
     images: &BTreeSet<String>,
-    digests: &BTreeMap<String, String>,
+    digests: &BTreeMap<String, Option<String>>,
     docker_config: Option<&Path>,
     cache_dir: &Path,
     work_dir: &Path,
@@ -308,8 +328,11 @@ pub fn scan_images(
         for _ in 0..WORKERS {
             scope.spawn(|| {
                 while let Some(image) = queue.lock().unwrap_or_else(|e| e.into_inner()).next() {
-                    let scan = scan_image(image, digests.get(image).map(String::as_str), docker_config, cache_dir, work_dir)
-                        .unwrap_or_else(|reason| ImageScan::Failed { reason });
+                    let scan = match digests.get(image) {
+                        Some(None) => ImageScan::NoTag,
+                        digest => scan_image(image, digest.and_then(Option::as_deref), docker_config, cache_dir, work_dir)
+                            .unwrap_or_else(|reason| ImageScan::Failed { reason }),
+                    };
                     scans.lock().unwrap_or_else(|e| e.into_inner()).insert(image.clone(), scan);
                 }
             });

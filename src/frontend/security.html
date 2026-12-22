@@ -309,6 +309,7 @@
                         <tag data-tpl-if="i.status == 'vulnerable'" data-tpl-class-append="`severity {i.highest}`">up to {{ i.highest }}</tag>
                         <tag data-tpl-if="i.status == 'clean'" class="severity clean">clean</tag>
                         <tag data-tpl-if="i.status == 'no-sbom'" class="dashed">no SBOM</tag>
+                        <tag data-tpl-if="i.status == 'no-tag'" class="severity critical" title="The registry does not have this tag: the image cannot be pulled">no such tag</tag>
                         <tag data-tpl-if="i.status == 'failed'" class="dashed" data-tpl-title="i.reason">scan failed</tag>
                         <tag data-tpl-if="i.status == 'unscanned'" class="dashed">not scanned</tag>
                     </td>

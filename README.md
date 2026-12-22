@@ -178,7 +178,17 @@ in `<data_dir>/stats/sboms/` with the digest it belongs to, and inspected again 
 changed: elaine asks for it first with a HEAD request on the manifest, which Docker Hub does not count, with an
 anonymous token. Grype still runs on every image at every scan. An image pinned by digest is never inspected twice; one
 whose registry refuses the HEAD (a private one) is inspected every time, as before; one rate limited anyway is scanned
-from its last SBOM. The results go to `images.json` next to `stats.json`, and travel in the push.
+from its last SBOM. An image whose registry answers that it does not have the tag is shown as such: it cannot be
+pulled. The results go to `images.json` next to `stats.json`, and travel in the push.
+
+The images behind are listed with the outdated dependencies of each repository. At every scan elaine asks each registry
+for the tags of the image and compares only the ones of the same form: `8.12-alpine` is newer than `6.2-alpine`, `8.12`
+is something else. A tag that does not start with a number (`latest`, a code name, a commit) is not compared, nor is a
+date with a version. The newest tag of the major version in use, probably with security fixes, and the newest major
+version, an upgrade to plan, are shown apart: `17.6` has `17.12` and, marked as major, `19.0`. The major version is the
+first number of the tag; an image whose numbered tags are all single numbers (`257`, `266`) numbers its builds, and has
+none. An image whose tags cannot be listed (built only locally, private without a login, rate limited) keeps what the
+last scan of its unchanged repository said, and is named on the console of the scan.
 
 Without a login the registries are asked anonymously: enough for the public images, within the limit a registry gives
 to an address (on Docker Hub about a hundred inspections in six hours, shared by everyone behind that address: a first
@@ -195,7 +205,7 @@ image names write it, `docker.io` for Docker Hub:
 ```
 
 With a login the limit is the account's, and the private images of the registry are scanned like the public ones.
-elaine uses it for its own digest requests and hands it to `docker buildx` in a configuration directory of its own, made
+elaine uses it for its own requests of digests and tags and hands it to `docker buildx` in a configuration directory of its own, made
 for the scan and removed after it: when `registries` is set, the `docker login` of the user running elaine is not read.
 A wrong login shows as failed images, with the answer of the registry.
 
@@ -231,7 +241,7 @@ The three main phases in detail:
 
    When a check fails (tool missing, unparseable lockfile, OSV unreachable), the failure is recorded per repo and scanner, and the command's full output is kept in `data/stats/logs/<repo>/<scanner>.log`. The dashboard's Security page lists all failures and lets you inspect the logs.
 
-   A repository that did not change since its last scan (its central manifest included), and whose checks all passed, is not unpacked again. Its dependencies are still checked against OSV at every scan, in one batch for all such repositories, from the list each scanner recorded at the last full scan (`data/stats/dependencies/<repo>.json`, kept on the scanning machine and never pushed): new advisories hit dependencies that did not change. For Maven the list comes from `anarchitect-dependencies.json`, written by anarchitect since 1.17; with an earlier anarchitect, the Maven vulnerabilities of an unchanged repository stay as the last full scan found them. If OSV cannot be reached, the repositories keep the vulnerabilities they had. The versions of the Ansible collections are compared at every scan too, for every repository. A repository last scanned by a release whose scanners found things differently is scanned again in full, changed or not.
+   A repository that did not change since its last scan (its central manifest included), and whose checks all passed, is not unpacked again. Its dependencies are still checked against OSV at every scan, in one batch for all such repositories, from the list each scanner recorded at the last full scan (`data/stats/dependencies/<repo>.json`, kept on the scanning machine and never pushed): new advisories hit dependencies that did not change. For Maven the list comes from `anarchitect-dependencies.json`, written by anarchitect since 1.17; with an earlier anarchitect, the Maven vulnerabilities of an unchanged repository stay as the last full scan found them. If OSV cannot be reached, the repositories keep the vulnerabilities they had. The versions of the Ansible collections and of the container images are compared at every scan too, for every repository. A repository last scanned by a release whose scanners found things differently is scanned again in full, changed or not.
 
    A fork is scanned only when it has a manifest, its own or a central one: with it, the organization declares the fork its own, and it is scanned like any other repository. A live fork without a manifest is an *unclassified fork*: every scanner but the one that looks for a manifest skips it (dependencies, Docker files, `pinch.yaml`, Ansible playbooks, legopfa configurations), so elaine knows nothing of its vulnerabilities nor of the images it runs. The central manifests repository is the place for the manifest of a fork: an `elaine.yaml` committed in a fork diverges from upstream and ends up in the pull requests sent upstream. A parked fork from which nothing is shipped is better archived. The first scan of a fork that gets a manifest reports upstream's vulnerabilities as the organization's, which is right when the organization ships it; the alert mails say nothing of that first scan, since the previous push did not scan the fork, and announce what is new from the next one.
 

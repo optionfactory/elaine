@@ -405,6 +405,9 @@ impl Elaine {
         if let Err(e) = self.check_collections(&names).await {
             crate::progress::say(&pb, format!("🔥 The versions of the Ansible collections were not checked: {e:#}"));
         }
+        if let Err(e) = self.check_image_versions(&names).await {
+            crate::progress::say(&pb, format!("🔥 The versions of the container images were not checked: {e:#}"));
+        }
         let latest_path = self.stats.aggregate_scans()?;
         crate::progress::say(&pb, format!("Successfully created aggregated data at {:?}", latest_path));
         pb.finish_and_clear();
@@ -505,6 +508,34 @@ impl Elaine {
                     writeln!(log, "! {reason}")?;
                 }
             }
+            self.stats.save_project_scan(&repo)?;
+        }
+        Ok(())
+    }
+
+    /// Every run, like the collections.
+    async fn check_image_versions(&self, names: &[String]) -> Result<()> {
+        let mut repos = Vec::new();
+        for name in names {
+            let Ok(data) = fs::read_to_string(self.stats.project_file_path(name)) else {
+                continue;
+            };
+            let repo: crate::scanners::RepoStats = serde_json::from_str(&data)?;
+            if !repo.archived && repo.containers.as_ref().is_some_and(|images| !images.is_empty()) {
+                repos.push(repo);
+            }
+        }
+        let images: std::collections::BTreeSet<String> = repos.iter().flat_map(|r| r.containers.iter().flatten().cloned()).collect();
+        eprintln!("Checking the versions of {} container images...", images.len());
+        let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20)).build()?;
+        let tags = crate::image_versions::list_tags(&http, &images, &self.config.registries).await;
+        for (image, tags) in &tags {
+            if let Err(reason) = tags {
+                eprintln!("[{image}] Tags not listed, its version is not compared: {reason}");
+            }
+        }
+        for mut repo in repos {
+            crate::image_versions::compare(&mut repo, &tags);
             self.stats.save_project_scan(&repo)?;
         }
         Ok(())
