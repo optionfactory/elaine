@@ -25,6 +25,9 @@ pub struct SecretFile {
     pub file: PathBuf,
 }
 
+/// The first [`SCAN_FORMAT`](super::SCAN_FORMAT) that looks for secrets: an earlier scan without any says nothing.
+pub const SECRETS_SINCE: u32 = 6;
+
 /// Larger files are left out: a repository holds archives and data sets, and all of it is read.
 const MAX_BYTES: u64 = 10 * 1024 * 1024;
 

@@ -1,5 +1,6 @@
 use crate::config::AlertsConfig;
 use crate::images::{self, ImageScan, ImageVulnerability, Severity};
+use crate::scanners::secrets::{SECRETS_SINCE, SecretFile, SecretKind};
 use crate::scanners::{RepoStats, Vulnerability};
 use crate::schema::ServiceTier;
 use crate::server::aggregates::{Exposure, tier_weight};
@@ -130,7 +131,26 @@ pub fn new_image_vulnerabilities<'a>(previous: Option<&BTreeMap<String, ImageSca
     found
 }
 
-/// What a push brought that the push before it did not have, as the mail counts it: kept with the data for the
+/// The files with a secret inside that `previous` did not have, by the same rules: a repository counts only when both
+/// pushes looked for secrets, one that appears for the first time counts whole.
+pub fn new_secrets<'a>(previous: Option<&[RepoStats]>, current: &'a [RepoStats]) -> Vec<(&'a RepoStats, &'a SecretFile)> {
+    let Some(previous) = previous else {
+        return Vec::new();
+    };
+    let known: HashMap<&str, &RepoStats> = previous.iter().map(|repo| (repo.name.as_str(), repo)).collect();
+    let mut found = Vec::new();
+    for repo in current.iter().filter(|repo| repo.is_alerted()) {
+        let before = known.get(repo.name.as_str());
+        if before.is_some_and(|before| before.scan_format < SECRETS_SINCE) {
+            continue;
+        }
+        let is_new = |secret: &&SecretFile| before.is_none_or(|before| !before.committed_secrets.contains(secret));
+        found.extend(repo.committed_secrets.iter().filter(is_new).map(|secret| (repo, secret)));
+    }
+    found
+}
+
+/// The vulnerabilities a push brought that the push before it did not have, as the mail counts them: kept with the data for the
 /// attention page, and replaced at the next push, whether or not mail is configured.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LastPush {
@@ -194,14 +214,15 @@ impl LastPush {
 /// is on the dashboard.
 const MOST_LISTED: usize = 200;
 
-/// Mails the vulnerabilities `current` brings over `previous`, if any.
+/// Mails the vulnerabilities and the committed secrets `current` brings over `previous`, if any.
 pub async fn notify(alerts: &AlertsConfig, previous: Option<Scan<'_>>, current: Scan<'_>, dashboard: Option<&str>) -> anyhow::Result<()> {
     let found = new_vulnerabilities(previous.as_ref().map(|p| p.projects), current.projects);
     let found_in_images = new_image_vulnerabilities(previous.as_ref().map(|p| p.images), &current);
-    if found.is_empty() && found_in_images.is_empty() {
+    let secrets = new_secrets(previous.as_ref().map(|p| p.projects), current.projects);
+    if found.is_empty() && found_in_images.is_empty() && secrets.is_empty() {
         return Ok(());
     }
-    let mail = Mail::compose(&found, &found_in_images, current.projects);
+    let mail = Mail::compose(&secrets, &found, &found_in_images, current.projects);
     let message = Message::builder()
         .from(Mailbox::new(Some("Elaine".into()), alerts.from.email.clone()))
         .to(alerts.to.clone())
@@ -219,7 +240,10 @@ pub async fn notify(alerts: &AlertsConfig, previous: Option<Scan<'_>>, current: 
         .hello_name(ClientId::Domain(alerts.from.email.domain().to_string()))
         .build();
     transport.send(message).await?;
-    eprintln!("[Alert] Mailed {} new vulnerabilities to {}.", mail.total, alerts.to);
+    eprintln!(
+        "[Alert] Mailed {} new vulnerabilities and {} new secrets to {}.",
+        mail.total, mail.secrets, alerts.to
+    );
     Ok(())
 }
 
@@ -233,9 +257,11 @@ fn in_tier1(repo: &RepoStats) -> bool {
     repo.manifest.as_ref().and_then(|m| m.tier) == Some(ServiceTier::Tier1)
 }
 
-/// A repository the mail names, with what is new in it: in its own dependencies, then in the images it runs.
+/// A repository the mail names, with what is new in it: its committed secrets, then the vulnerabilities in its own
+/// dependencies and in the images it runs.
 struct Touched<'a> {
     repo: &'a RepoStats,
+    secrets: Vec<&'a SecretFile>,
     found: Vec<&'a Vulnerability>,
     /// Indexes in the new vulnerabilities of the images, which several repositories can share.
     found_in_images: Vec<usize>,
@@ -243,13 +269,14 @@ struct Touched<'a> {
 
 impl Touched<'_> {
     fn rows(&self) -> usize {
-        self.found.len() + self.found_in_images.len()
+        self.secrets.len() + self.found.len() + self.found_in_images.len()
     }
 
-    /// Without a manifest the tier and the exposure are the defaults of the risk matrix: tier 4, unknown.
-    fn rank(&self) -> (std::cmp::Reverse<u32>, u32, std::cmp::Reverse<usize>) {
+    /// A new secret comes first, whatever the tier: it is to be replaced at once. Without a manifest the tier and the exposure are the defaults of the risk matrix: tier 4, unknown.
+    fn rank(&self) -> (bool, std::cmp::Reverse<u32>, u32, std::cmp::Reverse<usize>) {
         let tier = self.repo.manifest.as_ref().and_then(|m| m.tier).unwrap_or(ServiceTier::Tier4);
         (
+            self.secrets.is_empty(),
             std::cmp::Reverse(tier_weight(tier)),
             Exposure::of(self.repo).priority(),
             std::cmp::Reverse(self.rows()),
@@ -304,9 +331,11 @@ struct Finding<'a> {
     fixed_in: Option<&'a str>,
 }
 
-/// What one mail says: the new vulnerabilities by repository, the most important repository first, and the numbers
-/// over them.
+/// What one mail says: the new secrets and vulnerabilities by repository, the most important repository first, and the
+/// numbers over them.
 struct Mail<'a> {
+    /// Files, apart from `total`, which counts vulnerabilities.
+    secrets: usize,
     total: usize,
     in_dependencies: usize,
     found_in_images: &'a [NewImageVulnerability<'a>],
@@ -322,11 +351,17 @@ struct Mail<'a> {
 }
 
 impl<'a> Mail<'a> {
-    fn compose(found: &[(&'a RepoStats, &'a Vulnerability)], found_in_images: &'a [NewImageVulnerability<'a>], projects: &'a [RepoStats]) -> Self {
+    fn compose(
+        secrets: &[(&'a RepoStats, &'a SecretFile)],
+        found: &[(&'a RepoStats, &'a Vulnerability)],
+        found_in_images: &'a [NewImageVulnerability<'a>],
+        projects: &'a [RepoStats],
+    ) -> Self {
         fn touched_at<'a>(repositories: &mut Vec<Touched<'a>>, repo: &'a RepoStats) -> usize {
             repositories.iter().position(|t| std::ptr::eq(t.repo, repo)).unwrap_or_else(|| {
                 repositories.push(Touched {
                     repo,
+                    secrets: Vec::new(),
                     found: Vec::new(),
                     found_in_images: Vec::new(),
                 });
@@ -334,6 +369,10 @@ impl<'a> Mail<'a> {
             })
         }
         let mut repositories: Vec<Touched> = Vec::new();
+        for (repo, secret) in secrets {
+            let at = touched_at(&mut repositories, repo);
+            repositories[at].secrets.push(secret);
+        }
         for (repo, vuln) in found {
             let at = touched_at(&mut repositories, repo);
             repositories[at].found.push(vuln);
@@ -362,6 +401,9 @@ impl<'a> Mail<'a> {
         let mut listed_found = 0;
         let mut listed_images = HashSet::new();
         for t in &mut repositories {
+            t.secrets.truncate(room);
+            room -= t.secrets.len();
+            listed_found += t.secrets.len();
             t.found.truncate(room);
             room -= t.found.len();
             listed_found += t.found.len();
@@ -372,6 +414,7 @@ impl<'a> Mail<'a> {
         repositories.retain(|t| t.rows() > 0);
         let total = found.len() + found_in_images.len();
         Self {
+            secrets: secrets.len(),
             total,
             in_dependencies: found.len(),
             found_in_images,
@@ -379,7 +422,7 @@ impl<'a> Mail<'a> {
             in_tier1,
             touched,
             repositories,
-            left: total - listed_found - listed_images.len(),
+            left: secrets.len() + total - listed_found - listed_images.len(),
             shipped_in_all: projects
                 .iter()
                 .filter(|p| !p.archived)
@@ -390,7 +433,7 @@ impl<'a> Mail<'a> {
     }
 
     fn subject(&self) -> String {
-        let count = counted(self.total, "new vulnerability", "new vulnerabilities");
+        let count = self.counts();
         if self.in_tier1 > 0 {
             return format!("Elaine: {count}, {} in tier 1", self.in_tier1);
         }
@@ -400,8 +443,18 @@ impl<'a> Mail<'a> {
         format!("Elaine: {count}")
     }
 
+    /// What is new: "1 new file with a secret, 3 new vulnerabilities", without the kind that has none.
+    fn counts(&self) -> String {
+        let secrets = (self.secrets > 0).then(|| counted(self.secrets, "new file with a secret", "new files with a secret"));
+        let vulnerabilities = (self.total > 0).then(|| counted(self.total, "new vulnerability", "new vulnerabilities"));
+        secrets.into_iter().chain(vulnerabilities).collect::<Vec<_>>().join(", ")
+    }
+
     fn headline(&self) -> String {
-        let count = counted(self.total, "new vulnerability", "new vulnerabilities");
+        let count = self.counts();
+        if self.total == 0 {
+            return count;
+        }
         if self.found_in_images.is_empty() {
             return format!("{count} in what you ship");
         }
@@ -413,14 +466,27 @@ impl<'a> Mail<'a> {
 
     /// Up to three numbers, each with what it counts and whether it needs a look.
     fn numbers(&self) -> Vec<(usize, String, bool)> {
-        let mut numbers = vec![
-            (self.first, "in tier 1 or 2, reachable from outside".to_string(), self.first > 0),
-            (
-                self.touched,
-                plural(self.touched, "repository touched", "repositories touched").to_string(),
-                false,
-            ),
-        ];
+        let mut numbers = Vec::new();
+        if self.secrets > 0 {
+            let what = plural(self.secrets, "file with a secret, to replace", "files with a secret, to replace");
+            numbers.push((self.secrets, what.to_string(), true));
+        }
+        if self.total > 0 {
+            let what = match self.secrets {
+                0 => "in tier 1 or 2, reachable from outside",
+                _ => plural(
+                    self.first,
+                    "vulnerability in tier 1 or 2, reachable from outside",
+                    "vulnerabilities in tier 1 or 2, reachable from outside",
+                ),
+            };
+            numbers.push((self.first, what.to_string(), self.first > 0));
+        }
+        numbers.push((
+            self.touched,
+            plural(self.touched, "repository touched", "repositories touched").to_string(),
+            false,
+        ));
         let images: HashSet<&str> = self.found_in_images.iter().map(|hit| hit.image).collect();
         if !images.is_empty() {
             numbers.push((
@@ -429,6 +495,7 @@ impl<'a> Mail<'a> {
                 false,
             ));
         }
+        numbers.truncate(3);
         numbers
     }
 
@@ -473,7 +540,8 @@ impl<'a> Mail<'a> {
     fn footer(&self) -> String {
         "New means absent from the scan pushed before this one: once per repository, package and advisory, and for the \
          container images once per image whatever its tag, package and advisory, only high and critical ones with a fix. \
-         Archived, prototype and end-of-life repositories are left out, as is what only builds or tests a repository."
+         A file with a secret is new when that scan did not have it: taking it out is not enough, the secret has to be \
+         replaced. Archived, prototype and end-of-life repositories are left out, as is what only builds or tests a repository."
             .to_string()
     }
 
@@ -489,6 +557,9 @@ impl<'a> Mail<'a> {
             }
             if let Some(stewards) = t.stewards() {
                 let _ = writeln!(text, "{stewards}");
+            }
+            for secret in &t.secrets {
+                let _ = writeln!(text, "  {}  ({})", secret.file.display(), held_in(secret));
             }
             for finding in self.findings(t) {
                 if let Some(image) = finding.image {
@@ -591,6 +662,19 @@ impl<'a> Mail<'a> {
                  color:{label_color};font-size:12px;line-height:1.5;font-weight:600;\">{}</span></td></tr></table>",
                 escape(&t.label())
             );
+            for secret in &t.secrets {
+                let _ = writeln!(
+                    html,
+                    "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>\
+                     <td style=\"padding-top:8px;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" \
+                     border=\"0\" style=\"background:{WELL};border-radius:12px;\"><tr><td style=\"padding:12px 16px 0;\
+                     font-family:{MONO};font-size:13px;line-height:1.5;font-weight:600;color:{INK};\
+                     word-wrap:break-word;overflow-wrap:anywhere;\">{}</td></tr>\
+                     <tr><td style=\"padding:8px 16px 12px;font-size:13px;line-height:1.5;color:{ORANGE};\">{}</td></tr></table></td></tr></table>",
+                    escape(&secret.file.display().to_string()),
+                    held_in(secret)
+                );
+            }
             for finding in self.findings(t) {
                 let id = escape(finding.advisory);
                 let image = finding
@@ -672,6 +756,13 @@ impl<'a> Mail<'a> {
             escape(&self.footer())
         );
         html
+    }
+}
+
+fn held_in(secret: &SecretFile) -> &'static str {
+    match secret.kind {
+        SecretKind::PrivateKey => "private key in clear",
+        SecretKind::TerraformState => "Terraform state with a readable secret",
     }
 }
 
@@ -937,7 +1028,7 @@ mod tests {
         };
         let found = new_vulnerabilities(Some(&[]), &projects);
         let found_in_images = new_image_vulnerabilities(Some(&BTreeMap::from([("nginx:1".to_string(), scanned(&[]))])), &current);
-        let mail = Mail::compose(&found, &found_in_images, &projects);
+        let mail = Mail::compose(&[], &found, &found_in_images, &projects);
 
         let listed: Vec<_> = mail
             .repositories
@@ -961,13 +1052,48 @@ mod tests {
         assert!(text.contains("https://elaine.example.com/repository.html#api"));
     }
 
+    fn key(file: &str) -> SecretFile {
+        SecretFile {
+            kind: SecretKind::PrivateKey,
+            file: file.into(),
+        }
+    }
+
+    #[test]
+    fn only_the_secrets_missing_from_a_scan_that_looked_for_them_are_new_and_come_first() {
+        let with_secrets = |name: &str, files: &[&str]| RepoStats {
+            committed_secrets: files.iter().map(|file| key(file)).collect(),
+            ..repo(name, Some(&[]))
+        };
+        let before_the_check = RepoStats {
+            scan_format: SECRETS_SINCE - 1,
+            ..with_secrets("old", &[])
+        };
+        let previous = [with_secrets("api", &["a.key"]), before_the_check, repo("core", Some(&[]))];
+        let core = r#"{ "schema_version": 1, "name": "core", "tier": "tier1" }"#;
+        let current = [
+            with_manifest(repo("core", Some(&[("log4j", "GHSA-1")])), core),
+            with_secrets("api", &["a.key", "certs/b.key"]),
+            with_secrets("old", &["c.key"]),
+        ];
+        assert!(new_secrets(None, &current).is_empty());
+        let secrets = new_secrets(Some(&previous), &current);
+        let found = new_vulnerabilities(Some(&previous), &current);
+        let mail = Mail::compose(&secrets, &found, &[], &current);
+        assert_eq!(mail.subject(), "Elaine: 1 new file with a secret, 1 new vulnerability, 1 in tier 1");
+        let names: Vec<&str> = mail.repositories.iter().map(|t| t.repo.name.as_str()).collect();
+        assert_eq!(names, ["api", "core"]);
+        assert!(mail.text(None).contains("certs/b.key  (private key in clear)"));
+        assert_eq!(Mail::compose(&secrets, &[], &[], &current).subject(), "Elaine: 1 new file with a secret");
+    }
+
     #[test]
     fn a_mail_lists_at_most_its_cap_of_entries() {
         let many: Vec<(String, String)> = (0..MOST_LISTED + 3).map(|i| (format!("pkg{i}"), format!("GHSA-{i}"))).collect();
         let pairs: Vec<(&str, &str)> = many.iter().map(|(a, id)| (a.as_str(), id.as_str())).collect();
         let projects = [repo("core", Some(&pairs))];
         let found = new_vulnerabilities(Some(&[]), &projects);
-        let mail = Mail::compose(&found, &[], &projects);
+        let mail = Mail::compose(&[], &found, &[], &projects);
         assert_eq!(mail.repositories[0].rows(), MOST_LISTED);
         assert_eq!(mail.left, 3);
     }
@@ -990,7 +1116,7 @@ mod tests {
             images: &images,
         };
         let found_in_images = new_image_vulnerabilities(Some(&BTreeMap::from([("nginx:1".to_string(), scanned(&[]))])), &current);
-        let mail = Mail::compose(&[], &found_in_images, &projects);
+        let mail = Mail::compose(&[], &[], &found_in_images, &projects);
         let entries: Vec<_> = mail.findings(&mail.repositories[0]).iter().map(|f| f.packages.len()).collect();
         assert_eq!(entries, [2, 1]);
         assert_eq!(mail.subject(), "Elaine: 3 new vulnerabilities");
@@ -1004,6 +1130,7 @@ mod tests {
             r#"{ "schema_version": 1, "name": "core", "stewards": ["<script>alert(1)</script>"] }"#,
         );
         core.containers = Some(vec!["<i>redis</i>:7".into()]);
+        core.committed_secrets = vec![key("<s>server</s>.key")];
         let projects = [core];
         let images = BTreeMap::from([("<i>redis</i>:7".to_string(), scanned(&[("<u>libc</u>", "CVE-1", Severity::High)]))]);
         let current = Scan {
@@ -1012,9 +1139,10 @@ mod tests {
         };
         let found = new_vulnerabilities(Some(&[]), &projects);
         let found_in_images = new_image_vulnerabilities(Some(&BTreeMap::from([("nginx:1".to_string(), scanned(&[]))])), &current);
+        let secrets = new_secrets(Some(&[]), &projects);
         for dashboard in [Some("https://elaine.example.com"), None] {
-            let html = Mail::compose(&found, &found_in_images, &projects).html(dashboard);
-            for raw in ["<img", "<b>", "<script", "<i>", "<u>", "GHSA-<1>"] {
+            let html = Mail::compose(&secrets, &found, &found_in_images, &projects).html(dashboard);
+            for raw in ["<img", "<b>", "<script", "<i>", "<u>", "<s>", "GHSA-<1>"] {
                 assert!(!html.contains(raw), "{raw} reached the mail as markup");
             }
             assert!(html.contains("&lt;img src=x&gt;") && html.contains("&lt;script&gt;") && html.contains("&lt;i&gt;redis"));

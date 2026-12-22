@@ -123,9 +123,9 @@ It runs as user 950 in `/scan`: the configuration file, and the key of the app, 
 
 `make check-updates` compares the versions of the tools, pinned in the `Makefile`, with the latest ones; `make build-scanner test-scanner` builds the image and runs each tool in it; `make publish-scanner` builds it from scratch, tests it and pushes it with its SBOM and provenance.
 
-### Mail on new vulnerabilities
+### Mail on new vulnerabilities and secrets
 
-With `alerts`, the server mails the vulnerabilities each push brings that the previous one did not have (at most 200 listed in one mail, the subject counting them all and how many touch a tier 1 repository, the rest on the dashboard):
+With `alerts`, the server mails the vulnerabilities and the [committed secrets](#committed-secrets) each push brings that the previous one did not have (at most 200 entries listed in one mail, the subject counting them all and how many touch a tier 1 repository, the rest on the dashboard):
 
 ```json
 {
@@ -150,7 +150,12 @@ them. A repository without a manifest, or without a lifecycle in it, is mailed. 
 from then on only for what is new: what it already had is not announced. The push answers without waiting for the mail;
 a mail that fails is only logged.
 
-The mail lists the new vulnerabilities by repository: the highest tier first, then the widest ingress of its
+A committed secret is new when the previous push did not have that file, with the same rules for the repositories: only
+when both pushes looked for secrets, so the first scan of a release that starts looking does not announce the files that
+were already there. The mail names the file, never what it holds. Outdated dependencies, collections and images are not
+mailed: they are on the dashboard.
+
+The mail lists what is new by repository, the ones with a new secret first: then the highest tier first, then the widest ingress of its
 environments (the internet first), then the most new vulnerabilities; without a manifest, a repository counts as tier
 4 with unknown exposure, as on the risk matrix. Each repository comes with its tier and exposure, marked when it is in
 tier 1 or 2 and reachable from outside as on the risk matrix, its stewards as its manifest writes them, and a link to
