@@ -94,7 +94,7 @@
                     <h2>Outdated dependencies</h2>
                     <p>
                         For a container image, the newest tag of the major version it runs and, apart, the newest major
-                        version.
+                        version; then the images of the same publisher with higher numbers in the name.
                     </p>
                 </section-title>
                 <outdated-grid>
@@ -308,6 +308,7 @@
                         <td class="code fixed">
                             <span data-tpl-if="d.latest != d.current">{{ d.latest }}</span>
                             <tag data-tpl-if="d.major" title="A new major version: an upgrade to plan, not a simple update">major {{ d.major }}</tag>
+                            <span data-tpl-each="d.successors" data-tpl-var="s"><tag title="The same image with higher numbers in its name, from the same publisher">{{ s }}</tag> </span>
                             <span class="cell-label">latest</span>
                         </td>
                     </tr>
@@ -566,7 +567,7 @@
             const scanners = Object.keys(p.health ?? {}).length;
             const packages = groupedByKey(p.vulnerabilities, v => `${v.artifact}@${v.version}@${v.build_only}`, v => ({ artifact: v.artifact, version: v.version, scanner: v.scanner ?? '', build_only: v.build_only }))
                 .sort((a, b) => b.advisories.length - a.advisories.length || a.artifact.localeCompare(b.artifact));
-            const outdated = groupedByKey(p.outdated_dependencies, d => `${d.artifact}@${d.current}@${d.latest}`, d => ({ artifact: d.artifact, current: d.current, latest: d.latest, major: d.major, scanner: d.scanner ?? d.kind }))
+            const outdated = groupedByKey(p.outdated_dependencies, d => `${d.artifact}@${d.current}@${d.latest}`, d => ({ artifact: d.artifact, current: d.current, latest: d.latest, major: d.major, successors: (d.successors ?? []).map(name => name.split('/').pop()), scanner: d.scanner ?? d.kind }))
                 .sort((a, b) => a.artifact.localeCompare(b.artifact));
             const vulnerable_images = p.images
                 .filter(i => (p.image_vulnerabilities[i.image] ?? []).length > 0)

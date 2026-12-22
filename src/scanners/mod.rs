@@ -76,6 +76,10 @@ pub struct OutdatedDependency {
     /// The newest version of a newer major version. Told for the container images only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub major: Option<String>,
+    /// Images of the same publisher that differ only by higher numbers in the name (`debian13-postgres16` for
+    /// `debian12-postgres16`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub successors: Vec<String>,
     /// Missing in the results of earlier releases, in the JSON anarchitect writes for Maven, and for the container
     /// images, compared after the scanners.
     #[serde(default)]

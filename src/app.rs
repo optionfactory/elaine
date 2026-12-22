@@ -528,14 +528,14 @@ impl Elaine {
         let images: std::collections::BTreeSet<String> = repos.iter().flat_map(|r| r.containers.iter().flatten().cloned()).collect();
         eprintln!("Checking the versions of {} container images...", images.len());
         let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20)).build()?;
-        let tags = crate::image_versions::list_tags(&http, &images, &self.config.registries).await;
-        for (image, tags) in &tags {
-            if let Err(reason) = tags {
-                eprintln!("[{image}] Tags not listed, its version is not compared: {reason}");
+        let published = crate::image_versions::published(&http, &images, &self.config.registries).await;
+        for (image, published) in &published {
+            if let Err(reason) = published {
+                eprintln!("[{image}] Its published versions are not known, so not compared: {reason}");
             }
         }
         for mut repo in repos {
-            crate::image_versions::compare(&mut repo, &tags);
+            crate::image_versions::compare(&mut repo, &published);
             self.stats.save_project_scan(&repo)?;
         }
         Ok(())

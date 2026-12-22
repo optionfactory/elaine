@@ -187,7 +187,11 @@ is something else. A tag that does not start with a number (`latest`, a code nam
 date with a version. The newest tag of the major version in use, probably with security fixes, and the newest major
 version, an upgrade to plan, are shown apart: `17.6` has `17.12` and, marked as major, `19.0`. The major version is the
 first number of the tag; an image whose numbered tags are all single numbers (`257`, `266`) numbers its builds, and has
-none. An image whose tags cannot be listed (built only locally, private without a login, rate limited) keeps what the
+none. The numbers can also be in the name: for an image of Docker Hub, elaine looks for others of the same publisher
+named alike with higher numbers, raising one at a time from the left, so `debian12-postgres16` shows
+`debian13-postgres16` and `debian13-postgres19`; when no single step exists, the highest that lowers no number, so
+`debian12-jdk21-tomcat9` shows `debian13-jdk25-tomcat11`. The other registries do not list the images of a publisher. An image
+whose published versions cannot be read (built only locally, private without a login, rate limited) keeps what the
 last scan of its unchanged repository said, and is named on the console of the scan.
 
 Without a login the registries are asked anonymously: enough for the public images, within the limit a registry gives

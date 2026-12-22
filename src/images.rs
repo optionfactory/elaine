@@ -132,7 +132,7 @@ fn status_says_valid(status: &str) -> bool {
         .any(|value| value.trim() == "valid")
 }
 
-const DOCKER_HUB: &str = "registry-1.docker.io";
+pub const DOCKER_HUB: &str = "registry-1.docker.io";
 
 /// The logins as a docker configuration directory, for `docker buildx` to inspect with them: `None` without logins,
 /// and docker then reads the configuration of the user as usual. The directory goes away when dropped.

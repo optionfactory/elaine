@@ -309,6 +309,7 @@ impl Security {
                 let entry = artifact_agg.entry(dep.artifact.clone()).or_insert_with(|| (BTreeSet::new(), BTreeSet::new()));
                 entry.0.insert(p.name.clone());
                 entry.1.extend((dep.latest != dep.current).then(|| dep.latest.clone()));
+                entry.1.extend(dep.successors.iter().cloned());
                 entry.1.extend(dep.major.as_ref().map(|major| format!("{major} (major)")));
             }
         }
