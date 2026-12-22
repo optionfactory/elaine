@@ -1,6 +1,10 @@
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
 
+/// The version of the manifest format, independent of the version of elaine: it names the file in `schema/`, which the
+/// manifests refer to by address.
+pub const SCHEMA_VERSION: u32 = 1;
+
 #[doc = "Root governance manifest for an Elaine-audited repository (`elaine.yaml`)."]
 #[derive(Debug, Deserialize, Serialize, Clone, PartialEq, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -525,8 +529,8 @@ pub enum CertManagement {
 fn schema_version_schema(_generator: &mut SchemaGenerator) -> Schema {
     let schema_val = serde_json::json!({
         "type": "integer",
-        "const": 1,
-        "description": "Explicit schema version for manifest compatibility (must be 1)."
+        "const": SCHEMA_VERSION,
+        "description": format!("Explicit schema version for manifest compatibility (must be {SCHEMA_VERSION}).")
     });
     serde_json::from_value(schema_val).expect("valid schema")
 }

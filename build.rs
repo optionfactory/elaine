@@ -1,6 +1,5 @@
 #![allow(dead_code)]
 
-use std::env;
 use std::fs::File;
 use std::io::Write;
 
@@ -11,11 +10,8 @@ mod schema;
 
 fn main() {
     println!("cargo:rerun-if-changed=src/schema/manifest.rs");
-    println!("cargo:rerun-if-changed=Cargo.toml");
 
-    let full_version = env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "1.0.0".to_string());
-    let major_version = full_version.split('.').next().unwrap_or("1");
-    let filename = format!("schema/elaine-v{}.schema.json", major_version);
+    let filename = format!("schema/elaine-v{}.schema.json", schema::SCHEMA_VERSION);
 
     let settings = SchemaSettings::default();
     let generator = settings.into_generator();
