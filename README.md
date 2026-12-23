@@ -186,16 +186,24 @@ whose registry refuses the HEAD (a private one) is inspected every time, as befo
 from its last SBOM. An image whose registry answers that it does not have the tag is shown as such: it cannot be
 pulled. The results go to `images.json` next to `stats.json`, and travel in the push.
 
-The images behind are listed with the outdated dependencies of each repository, and so are the base images of its
-Dockerfiles, marked as such: only their versions are compared, not their vulnerabilities, since the repository does not
-run them. At every scan elaine asks each registry
-for the tags of the image and compares only the ones of the same form: `8.12-alpine` is newer than `6.2-alpine`, `8.12`
-is something else. A tag that does not start with a number (`latest`, a code name, a commit) is not compared, nor is a
-date with a version. The newest tag of the major version in use, probably with security fixes, and the newest major
-version, an upgrade to plan, are shown apart: `17.6` has `17.12` and, marked as major, `19.0`. Elaine does not know which versions have long-term support: for
-`ubuntu:24.04` it shows `24.10`, which has not. The major version is the
-first number of the tag; an image whose numbered tags are all single numbers (`257`, `266`) numbers its builds, and has
-none. The numbers can also be in the name: for an image of Docker Hub, elaine looks for others of the same publisher
+The images behind are listed on the page of each repository and, for all of them, on the security page, and so are the
+base images of the Dockerfiles, marked as such: only their versions are compared, not their vulnerabilities, since the
+repository does not run them. At every scan elaine asks each registry for the tags of the image and compares only the
+ones of the same form: `8.12-alpine` is newer than `6.2-alpine`, `8.12` is something else. A tag that does not start
+with a number (`latest`, a code name, a commit) is not compared, nor is a date with a version.
+
+Three steps are shown apart, `4.0.21`, `4.1.12` and `5.0.9` for `4.0.6`:
+
+* the patch, with the same first two numbers when the version has three: only fixes, the one to take first;
+* the minor, the newest of the same major version, which is the first number of the tag;
+* the newest major version, an upgrade to plan. Another version in the tag counts as well: from
+  `3.9-amazoncorretto-25`, `3.10-amazoncorretto-27` is a major step, unless the number counts builds (`ls159`, `CU14`).
+
+A version of two numbers has no patch: `17.6` has `17.12` and `19.0`. An image whose numbered tags are all single
+numbers (`257`, `266`) numbers its builds, and has only the newest one. Elaine does not know which versions have
+long-term support: for `ubuntu:24.04` it shows `24.10`, which has not.
+
+The numbers can also be in the name: for an image of Docker Hub, elaine looks for others of the same publisher
 named alike with higher numbers, raising one at a time from the left, so `debian12-postgres16` shows
 `debian13-postgres16` and `debian13-postgres19`; when no single step exists, the highest that lowers no number, so
 `debian12-jdk21-tomcat9` shows `debian13-jdk25-tomcat11`. The other registries do not list the images of
@@ -380,6 +388,12 @@ or a real key under `src`, is not found.
 The names of the files travel in the push and are shown, on the repository and on the security page, to everyone who
 signs in; what the files hold is kept nowhere.
 
+### Outdated libraries
+
+Each stack is asked with its own tool: Maven, npm, Go and `cargo outdated` for Rust. The crates `cargo outdated` calls
+"Removed" are left out: it says so of a crate that one of those using it would no longer need once updated, most of them
+stay because others bring them in, and there is nothing to update in the crate itself.
+
 ### Dockerfiles and compose files
 
 The images of the services in a compose file (`docker-compose*.yml`, `compose.yml`, `compose.*.yml`, or `.yaml`) are
@@ -407,7 +421,7 @@ Symbolic links are not followed.
 
 Elaine reads the collections a repository pins in its requirements files: the YAML files, whatever their name and with
 or without an `ansible.cfg` next to them, that have a `collections` list. Each version is compared with the latest one,
-and the ones behind are listed with the outdated dependencies:
+and the ones behind are listed in a section of their own:
 
 * a collection of [Ansible Galaxy](https://galaxy.ansible.com) (`community.docker`), with the latest version there;
 * a collection installed from a git repository (`type: git`), with its highest tag that is a version (`5.3.1`,

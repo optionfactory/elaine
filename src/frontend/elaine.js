@@ -248,3 +248,11 @@ export const SECRET_KINDS = {
     'private-key': 'private key in clear',
     'terraform-state': 'Terraform state with a readable secret',
 };
+
+/// What a library is in the stack of the scanner that found it.
+export const LIBRARY_TYPES = {
+    maven: 'Maven library',
+    npm: 'npm package',
+    rust: 'Rust crate',
+    go: 'Go module',
+};

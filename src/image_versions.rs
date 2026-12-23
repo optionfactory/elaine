@@ -7,8 +7,8 @@ use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The `kind` of the outdated dependencies that are container images: run by the repository, or a Dockerfile's base.
-const RUN: &str = "image";
-const BASE: &str = "base image";
+pub const RUN: &str = "image";
+pub const BASE: &str = "base image";
 /// Some registries give a hundred tags a page whatever they are asked, and hold tens of thousands: an image that goes
 /// over this is not compared, rather than slowing every scan down.
 const MAX_PAGES: usize = 20;
@@ -60,26 +60,56 @@ fn form_and_numbers(text: &str) -> (String, Vec<u64>) {
 
 #[derive(Debug, PartialEq)]
 struct Newer {
+    /// The newest tag with the same first two numbers, for a version of three.
+    patch: Option<String>,
     /// The newest tag of the same major version: `current` itself when only a new major version is there.
     latest: String,
     major: Option<String>,
 }
 
-/// The first number of a tag is its major version, unless every numbered tag of the image is a single number: those
-/// count the builds, and each replaces the one before.
+/// Where the numbers of a tag that are a major version are: its first one, and the first of each other thing it names
+/// (`25` in `3.9-amazoncorretto-25`, `3` in `8.12-alpine3.18`), not the ones that count builds (`159` in
+/// `10.6.109-ls159`, `14` in `2022-CU14`).
+fn majors(form: &str) -> Vec<usize> {
+    const BUILDS: [&str; 10] = ["", "ls", "cu", "r", "b", "p", "build", "rc", "beta", "alpha"];
+    let before: Vec<&str> = form.split("<number>").collect();
+    let names_something = |text: &str| {
+        let word = text
+            .split(|c: char| !c.is_ascii_alphabetic())
+            .rfind(|word| !word.is_empty())
+            .unwrap_or_default();
+        !BUILDS.contains(&word.to_lowercase().as_str())
+    };
+    (0..before.len() - 1)
+        .filter(|&at| at == 0 || (before[at] != "." && names_something(before[at])))
+        .collect()
+}
+
+/// How many numbers the version at the start of a tag has: two in `17.6-alpine3.23`.
+fn version_length(form: &str) -> usize {
+    1 + form.split("<number>").skip(1).take_while(|between| *between == ".").count()
+}
+
+/// A tag with another major version is told apart, of the image or of something else it names, unless every numbered
+/// tag of the image is a single number: those count the builds, and each replaces the one before.
 fn newer(current: &str, tags: &[String]) -> Option<Newer> {
     let (form, numbers) = version(current)?;
     let numbered: Vec<(&String, String, Vec<u64>)> = tags.iter().filter_map(|tag| version(tag).map(|(form, n)| (tag, form, n))).collect();
     let builds = numbered.iter().all(|(tag, ..)| tag.bytes().all(|b| b.is_ascii_digit()));
-    let newest = |major: bool| {
+    let newest = |accepted: &dyn Fn(&[u64]) -> bool| {
         numbered
             .iter()
-            .filter(|(_, f, n)| *f == form && *n > numbers && (!builds && n[0] != numbers[0]) == major)
+            .filter(|(_, f, n)| *f == form && *n > numbers && accepted(n))
             .max_by_key(|(_, _, n)| n)
             .map(|(tag, ..)| tag.to_string())
     };
-    let (latest, major) = (newest(false), newest(true));
+    let majors = majors(&form);
+    let same_major = |n: &[u64]| builds || majors.iter().all(|&at| n[at] == numbers[at]);
+    let latest = newest(&same_major);
+    let major = newest(&|n| !same_major(n));
+    let patch = (version_length(&form) > 2).then(|| newest(&|n| same_major(n) && n[1] == numbers[1])).flatten();
     (latest.is_some() || major.is_some()).then(|| Newer {
+        patch,
         latest: latest.unwrap_or_else(|| current.to_string()),
         major,
     })
@@ -245,7 +275,7 @@ pub fn compare(repo: &mut RepoStats, published: &BTreeMap<String, Result<Publish
             let is_same = |(kind, place, name, current): &(&str, String, String, String)| {
                 (*kind, place, name, current) == (dep.kind.as_str(), &dep.project, &dep.artifact, &dep.current)
             };
-            ![RUN, BASE].contains(&dep.kind.as_str()) || (known_now(&dep.artifact).is_none() && used.iter().any(is_same))
+            !dep.is_image() || (known_now(&dep.artifact).is_none() && used.iter().any(is_same))
         });
     }
     for (kind, place, name, current) in &used {
@@ -253,7 +283,8 @@ pub fn compare(repo: &mut RepoStats, published: &BTreeMap<String, Result<Publish
         let outdated = repo.outdated_dependencies.get_or_insert_default();
         let newer = newer(current, tags);
         if newer.is_some() || !successors.is_empty() {
-            let Newer { latest, major } = newer.unwrap_or_else(|| Newer {
+            let Newer { patch, latest, major } = newer.unwrap_or_else(|| Newer {
+                patch: None,
                 latest: current.clone(),
                 major: None,
             });
@@ -263,6 +294,7 @@ pub fn compare(repo: &mut RepoStats, published: &BTreeMap<String, Result<Publish
                 artifact: name.clone(),
                 current: current.clone(),
                 latest,
+                patch,
                 major,
                 successors: successors.clone(),
                 scanner: None,
@@ -289,6 +321,37 @@ mod tests {
         assert_eq!(newer_than("18.1", &postgres), Some(("18.4".into(), Some("19.0".into()))));
         assert_eq!(newer_than("19.0", &postgres), None);
         assert_eq!(newer_than("latest", &postgres), None);
+    }
+
+    #[test]
+    fn a_patch_keeps_the_first_two_numbers_of_a_version_of_three() {
+        let patch = |current: &str, tags: &[&str]| newer(current, &tags.iter().map(|tag| tag.to_string()).collect::<Vec<_>>()).unwrap().patch;
+        assert_eq!(patch("4.0.6", &["4.0.9", "4.0.20", "4.1.12", "5.0.9"]), Some("4.0.20".into()));
+        assert_eq!(
+            patch("v2.1.3-alpine3.18", &["v2.1.4-alpine3.19", "v2.9.4-alpine3.19"]),
+            Some("v2.1.4-alpine3.19".into())
+        );
+        assert_eq!(patch("4.0.20", &["4.0.6", "4.1.12"]), None);
+        assert_eq!(patch("17.6", &["17.12", "19.0"]), None);
+    }
+
+    #[test]
+    fn another_version_in_the_tag_is_a_major_one_too_unless_it_counts_builds() {
+        let java = ["3.9-amazoncorretto-27", "3.10-amazoncorretto-27"];
+        assert_eq!(
+            newer_than("3.9-amazoncorretto-25", &java),
+            Some(("3.9-amazoncorretto-25".into(), Some("3.10-amazoncorretto-27".into())))
+        );
+        let same_java = ["3.10-amazoncorretto-25", "3.10-amazoncorretto-27"];
+        assert_eq!(
+            newer_than("3.9-amazoncorretto-25", &same_java),
+            Some(("3.10-amazoncorretto-25".into(), Some("3.10-amazoncorretto-27".into())))
+        );
+        assert_eq!(newer_than("10.6.109-ls159", &["10.6.109-ls160"]), Some(("10.6.109-ls160".into(), None)));
+        assert_eq!(
+            newer_than("2022-CU14-ubuntu-22.04", &["2022-CU27-ubuntu-22.04", "2025-CU11-ubuntu-24.04"]),
+            Some(("2022-CU27-ubuntu-22.04".into(), Some("2025-CU11-ubuntu-24.04".into())))
+        );
     }
 
     #[test]

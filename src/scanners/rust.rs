@@ -107,6 +107,10 @@ struct OutdatedOutput {
     dependencies: Vec<OutdatedDep>,
 }
 
+/// What `cargo outdated` gives as the latest version of a crate that one of the crates using it would no longer need once
+/// updated. Most of them stay, brought in by others, and there is nothing to update in any of them.
+const NOT_A_VERSION: &str = "Removed";
+
 #[derive(Deserialize)]
 struct OutdatedDep {
     name: String,
@@ -209,6 +213,7 @@ impl Scanner for RustScanner {
                             output
                                 .dependencies
                                 .iter()
+                                .filter(|dep| dep.latest != NOT_A_VERSION)
                                 .map(|dep| OutdatedDependency {
                                     project: ctx.repo.name.clone(),
                                     kind: dep.kind.clone().unwrap_or_else(|| "Normal".to_string()),

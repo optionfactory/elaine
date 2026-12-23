@@ -14,6 +14,7 @@ mod rust;
 pub mod secrets;
 
 use crate::github::GithubRepository;
+use crate::image_versions;
 use crate::sandbox::TarballSandbox;
 use crate::scanners::ansible::AnsibleScanner;
 use crate::scanners::docker::DockerScanner;
@@ -75,7 +76,10 @@ pub struct OutdatedDependency {
     pub current: String,
     /// Of the same major version for a container image: `current` itself when only `major` is newer.
     pub latest: String,
-    /// The newest version of a newer major version. Told for the container images only.
+    /// The newest version with the same first two numbers, when the version has three. Told for the container images only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patch: Option<String>,
+    /// The newest version of a newer major version, of the image or of something else in its tag. Told for the container images only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub major: Option<String>,
     /// Images of the same publisher that differ only by higher numbers in the name (`debian13-postgres16` for
@@ -86,6 +90,16 @@ pub struct OutdatedDependency {
     /// images, compared after the scanners.
     #[serde(default)]
     pub scanner: Option<ScannerKind>,
+}
+
+impl OutdatedDependency {
+    pub fn is_image(&self) -> bool {
+        [image_versions::RUN, image_versions::BASE].contains(&self.kind.as_str())
+    }
+
+    pub fn is_collection(&self) -> bool {
+        self.scanner == Some(ScannerKind::Ansible)
+    }
 }
 
 /// An image a Dockerfile builds on. Not one the repository runs: its vulnerabilities are not looked for.
@@ -99,8 +113,8 @@ pub struct BaseImage {
 /// Raised when the scanners change what they find: a repository scanned with an older format is scanned again even
 /// when it did not change. 2: shipped or build only, Go modules compiled only. 3: forks with a manifest are scanned. 4: the pinned
 /// Ansible collections. 5: the images of the compose files and the bases of the Dockerfiles. 6:
-/// the committed secrets.
-pub const SCAN_FORMAT: u32 = 6;
+/// the committed secrets. 7: no crate that `cargo outdated` calls removed.
+pub const SCAN_FORMAT: u32 = 7;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct RepoStats {

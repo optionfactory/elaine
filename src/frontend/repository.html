@@ -97,13 +97,27 @@
                 </images-grid>
             </section>
 
+            <section id="outdated-images" hidden>
+                <section-title>
+                    <h2>Outdated images</h2>
+                    <p>
+                        A patch only brings fixes, a minor version is worth a test, a major one is an upgrade to plan.
+                        Renamed are the images of the same publisher with higher numbers in the name.
+                    </p>
+                </section-title>
+                <outdated-images-grid></outdated-images-grid>
+            </section>
+
+            <section id="outdated-collections" hidden>
+                <section-title>
+                    <h2>Outdated Ansible collections</h2>
+                </section-title>
+                <outdated-collections-grid></outdated-collections-grid>
+            </section>
+
             <section id="outdated">
                 <section-title>
-                    <h2>Outdated dependencies</h2>
-                    <p>
-                        For a container image, the newest tag of the major version it runs and, apart, the newest major
-                        version; then the images of the same publisher with higher numbers in the name.
-                    </p>
+                    <h2>Outdated libraries</h2>
                 </section-title>
                 <outdated-grid>
                     <skeleton-row></skeleton-row>
@@ -306,11 +320,55 @@
         </image-details>
     </template>
 
+    <template id="outdated-images-template">
+        <scroll-box>
+            <table class="listing stacks">
+                <thead>
+                    <tr>
+                        <th scope="col">Image</th>
+                        <th scope="col" title="Same first two numbers: fixes only, the update to take first">Patch</th>
+                        <th scope="col" title="Same major version">Minor</th>
+                        <th scope="col" title="A new major version, of the image or of something else in its tag: an upgrade to plan">Major</th>
+                        <th scope="col" title="Images of the same publisher with higher numbers in the name">Renamed</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr data-tpl-each="self" data-tpl-var="i">
+                        <td class="package"><span class="code strong">{{ i.artifact }}:{{ i.current }}</span><small data-tpl-if="i.base">base of {{ i.modules.join(', ') }}</small></td>
+                        <td class="code fixed">{{ i.patch }}<span class="cell-label" data-tpl-if="i.patch">patch</span></td>
+                        <td class="code fixed">{{ i.minor }}<span class="cell-label" data-tpl-if="i.minor">minor</span></td>
+                        <td class="code">{{ i.major }}<span class="cell-label" data-tpl-if="i.major">major</span></td>
+                        <td class="code">{{ i.successors }}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </scroll-box>
+    </template>
+
+    <template id="outdated-collections-template">
+        <table class="listing stacks">
+            <thead>
+                <tr>
+                    <th scope="col">Collection</th>
+                    <th scope="col">Pinned</th>
+                    <th scope="col">Latest</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr data-tpl-each="self" data-tpl-var="c">
+                    <td class="package"><span class="code strong">{{ c.artifact }}</span><small>{{ c.modules.join(', ') }}</small></td>
+                    <td class="code">{{ c.current }}<span class="cell-label">pinned</span></td>
+                    <td class="code fixed">{{ c.latest }}<span class="cell-label">latest</span></td>
+                </tr>
+            </tbody>
+        </table>
+    </template>
+
     <template id="outdated-template">
         <p class="nothing" data-tpl-if="outdated_dependencies == null && failures.length == 0">No data: no scanner checked the dependencies of this repository.</p>
         <p class="nothing" data-tpl-if="outdated_dependencies == null && failures.length > 0">Unknown: the check failed, see the scanner failures below.</p>
-        <p class="nothing" data-tpl-if="outdated_dependencies?.length == 0">No outdated dependencies.</p>
-        <scroll-box data-tpl-if="outdated.length > 0">
+        <p class="nothing" data-tpl-if="outdated_dependencies != null && libraries.length == 0">No outdated libraries.</p>
+        <scroll-box data-tpl-if="libraries.length > 0">
             <table class="listing stacks">
                 <thead>
                     <tr>
@@ -320,7 +378,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    <tr data-tpl-each="outdated" data-tpl-var="d">
+                    <tr data-tpl-each="libraries" data-tpl-var="d">
                         <td class="package">
                             <span class="code strong">{{ d.artifact }}</span>
                             <small data-tpl-if="d.modules.length <= 3">{{ d.where }}</small>
@@ -330,12 +388,7 @@
                             </details>
                         </td>
                         <td class="code">{{ d.current }}<span class="cell-label">installed</span></td>
-                        <td class="code fixed">
-                            <span data-tpl-if="d.latest != d.current">{{ d.latest }}</span>
-                            <tag data-tpl-if="d.major" title="A new major version: an upgrade to plan, not a simple update">major {{ d.major }}</tag>
-                            <span data-tpl-each="d.successors" data-tpl-var="s"><tag title="The same image with higher numbers in its name, from the same publisher">{{ s }}</tag> </span>
-                            <span class="cell-label">latest</span>
-                        </td>
+                        <td class="code fixed">{{ d.latest }}<span class="cell-label">latest</span></td>
                     </tr>
                 </tbody>
             </table>
@@ -422,7 +475,7 @@
 
     <script type="module">
         import { Templates } from "ftl";
-        import { authenticate, Dialog, setupNavSpy, showFirstRows, stewardHref, relativeTime, exactTime, SECRET_KINDS } from "/elaine.js";
+        import { authenticate, Dialog, setupNavSpy, showFirstRows, stewardHref, relativeTime, exactTime, SECRET_KINDS, LIBRARY_TYPES } from "/elaine.js";
 
         const { http } = await authenticate();
 
@@ -592,8 +645,21 @@
             const scanners = Object.keys(p.health ?? {}).length;
             const packages = groupedByKey(p.vulnerabilities, v => `${v.artifact}@${v.version}@${v.build_only}`, v => ({ artifact: v.artifact, version: v.version, scanner: v.scanner ?? '', build_only: v.build_only }))
                 .sort((a, b) => b.advisories.length - a.advisories.length || a.artifact.localeCompare(b.artifact));
-            const outdated = groupedByKey(p.outdated_dependencies, d => `${d.artifact}@${d.current}@${d.latest}@${d.kind}`, d => ({ artifact: d.artifact, current: d.current, latest: d.latest, major: d.major, successors: (d.successors ?? []).map(name => name.split('/').pop()), scanner: d.scanner ?? d.kind }))
-                .sort((a, b) => a.artifact.localeCompare(b.artifact));
+            const isImage = d => d.kind === 'image' || d.kind === 'base image';
+            const isCollection = d => d.scanner === 'ansible';
+            const outdated = p.outdated_dependencies ?? [];
+            const byName = (a, b) => a.artifact.localeCompare(b.artifact);
+            const outdated_images = groupedByKey(outdated.filter(isImage), d => `${d.artifact}@${d.current}@${d.kind}`, d => ({
+                artifact: d.artifact,
+                current: d.current,
+                base: d.kind === 'base image',
+                patch: d.patch,
+                minor: d.latest !== d.current && d.latest !== d.patch ? d.latest : null,
+                major: d.major,
+                successors: (d.successors ?? []).map(name => name.split('/').pop()).join(', '),
+            })).sort(byName);
+            const outdated_collections = groupedByKey(outdated.filter(isCollection), d => `${d.artifact}@${d.current}`, d => ({ artifact: d.artifact, current: d.current, latest: d.latest })).sort(byName);
+            const libraries = groupedByKey(outdated.filter(d => !isImage(d) && !isCollection(d)), d => `${d.artifact}@${d.current}@${d.latest}@${d.scanner}`, d => ({ artifact: d.artifact, current: d.current, latest: d.latest, scanner: LIBRARY_TYPES[d.scanner] ?? d.scanner ?? d.kind })).sort(byName);
             const vulnerable_images = p.images
                 .filter(i => (p.image_vulnerabilities[i.image] ?? []).length > 0)
                 .map(i => {
@@ -655,7 +721,9 @@
                 ].filter(g => g.paths.length > 0),
                 shipped_packages: packages.filter(row => !row.build_only),
                 build_only_packages: packages.filter(row => row.build_only),
-                outdated,
+                outdated_images,
+                outdated_collections,
+                libraries,
                 vulnerable_images,
                 failures,
                 scanners,
@@ -690,6 +758,11 @@
             showFirstRows('build-only-grid', FIRST_ROWS);
             Templates.fromSelector('#images-template').withOverlay(view).renderToSelector('images-grid');
             showFirstRows('images-grid', FIRST_ROWS);
+            for (const [section, rows] of [['outdated-images', view.outdated_images], ['outdated-collections', view.outdated_collections]]) {
+                document.querySelector(`#${section}`).hidden = rows.length === 0;
+                Templates.fromSelector(`#${section}-template`).withOverlay(rows).renderToSelector(`${section}-grid`);
+                showFirstRows(`${section}-grid`, FIRST_ROWS);
+            }
             Templates.fromSelector('#outdated-template').withOverlay(view).renderToSelector('outdated-grid');
             showFirstRows('outdated-grid', FIRST_ROWS);
             Templates.fromSelector('#failures-template').withOverlay(view).renderToSelector('failures-grid');

@@ -1743,6 +1743,10 @@ table.listing {
     /* below a desktop width, each row is an item: the first cell on its own line, the others after it */
     &.stacks {
         @media (max-width: 1023px) {
+            td:empty {
+                display: none;
+            }
+
             display: block;
 
             thead {
