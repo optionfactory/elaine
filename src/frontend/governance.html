@@ -36,6 +36,7 @@
         </nav>
         <nav aria-label="Sections">
             <a href="#coverage">Coverage</a>
+            <a href="#gaps">Not known</a>
             <a href="#staleness">Staleness</a>
             <a href="#stewards">Stewards</a>
         </nav>
@@ -61,6 +62,23 @@
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
         </compliance-grid>
+        <coverage-repos hidden></coverage-repos>
+    </section>
+
+    <section id="gaps">
+        <section-title>
+            <h2>What we do not know</h2>
+            <p>
+                Live repositories that do not say something the other pages rely on: there, what is missing looks the
+                same as nothing to report. Select a count to list its repositories.
+            </p>
+        </section-title>
+
+        <gaps-grid>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+        </gaps-grid>
         <coverage-repos hidden></coverage-repos>
     </section>
 
@@ -192,6 +210,34 @@
                 </tr>
             </tbody>
         </table>
+    </template>
+
+    <template id="gaps-template">
+        <table class="listing stacks">
+            <thead>
+                <tr>
+                    <th scope="col">Not known</th>
+                    <th scope="col" class="number">Repositories</th>
+                    <th scope="col">Out of</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr data-tpl-each="self" data-tpl-var="g">
+                    <td><span class="strong">{{ g.title }}</span>: {{ g.why }}</td>
+                    <td class="number">
+                        <span class="figure"><a data-tpl-if="g.missing > 0" data-tpl-href="`#gaps/{g.gap}`" title="Show the repositories">{{ g.missing }}</a><span data-tpl-if="g.missing == 0">0</span></span>
+                    </td>
+                    <td><span class="cell-label">out of</span> {{ g.expected_text }}</td>
+                </tr>
+            </tbody>
+        </table>
+    </template>
+
+    <template id="gap-repos-template">
+        <h3>{{ title }}: {{ repos.length }} <a href="#gaps">Close</a></h3>
+        <repository-links>
+            <span class="repo-link" data-tpl-each="repos" data-tpl-var="r"><a class="name" data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></span>
+        </repository-links>
     </template>
 
     <template id="stewards-recap-template">
@@ -362,7 +408,7 @@
         Templates.fromSelector('#headline-template').withOverlay(headlineOf()).renderToSelector('#headline');
 
         // #coverage/<framework>/<assessed|pending> lists the repositories behind that count
-        const coverageRepos = document.querySelector('coverage-repos');
+        const coverageRepos = document.querySelector('#coverage coverage-repos');
         const showCoverageReposFromHash = () => {
             const [section, key, state] = decodeURIComponent(window.location.hash.slice(1)).split('/');
             const row = g.coverage.find(r => r.framework === key);
@@ -375,6 +421,29 @@
         };
         window.addEventListener('hashchange', showCoverageReposFromHash);
         showCoverageReposFromHash();
+
+        /// What each gap is called, why it matters, and among which repositories it is counted.
+        const GAPS = {
+            'manifest': { title: 'No manifest', why: 'nothing is declared: type, tier, stewards, environments', among: ['live repository', 'live repositories'] },
+            'environments': { title: 'Service without environments', why: 'where it runs, and who can reach it, is unknown', among: ['service', 'services'] },
+            'production-deploy': { title: 'Production without a recorded deploy', why: 'what is running is unknown: no deploy tag, or one with another name for the environment', among: ['repository with a production environment', 'repositories with a production environment'] },
+            'steward': { title: 'No steward', why: 'nobody looks after it', among: ['repository with a manifest', 'repositories with a manifest'] },
+            'second-steward': { title: 'Only one steward', why: 'nobody is named to stand in', among: ['repository with a manifest', 'repositories with a manifest'] },
+        };
+        const gaps = g.gaps.map(row => ({ ...row, ...GAPS[row.gap], missing: row.repos.length, expected_text: counted(row.expected, ...GAPS[row.gap].among) }));
+        Templates.fromSelector('#gaps-template').withOverlay(gaps).renderToSelector('gaps-grid');
+
+        // #gaps/<gap> lists the repositories behind that count
+        const gapRepos = document.querySelector('#gaps coverage-repos');
+        const showGapReposFromHash = () => {
+            const [section, key] = decodeURIComponent(window.location.hash.slice(1)).split('/');
+            const gap = gaps.find(row => row.gap === key);
+            gapRepos.hidden = section !== 'gaps' || !gap;
+            if (gapRepos.hidden) return;
+            Templates.fromSelector('#gap-repos-template').withOverlay(gap).renderTo(gapRepos);
+            gapRepos.scrollIntoView({ block: 'nearest' });
+        };
+        window.addEventListener('hashchange', showGapReposFromHash);
 
         Templates.fromSelector('#stewards-recap-template').withOverlay(g.stewards_recap).renderToSelector('stewards-recap-grid');
         Templates.fromSelector('#steward-emails-template').withOverlay(g.steward_emails).renderToSelector('steward-emails-grid');
@@ -432,6 +501,7 @@
         // the tables above an anchored section, such as the one a row of the attention page opens, fill in after the
         // browser scrolled to it
         document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+        showGapReposFromHash();
 
         setupNavSpy();
     </script>

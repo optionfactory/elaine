@@ -1,8 +1,8 @@
 use super::{RepoRef, StewardNames, manifest_meta, pct, tier_weight};
 use crate::scanners::RepoStats;
 use crate::schema::{
-    AdsResponsibility, AiActClass, ComplianceManifest, CraClass, DataResidency, DoraCriticality, GdprRole, LifecycleType, Nis2Category, ProjectType,
-    ServiceTier,
+    AdsResponsibility, AiActClass, ComplianceManifest, CraClass, DataResidency, DoraCriticality, EnvironmentType, GdprRole, LifecycleType, Nis2Category,
+    ProjectType, ServiceTier,
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -17,6 +17,8 @@ pub struct Governance {
     pub missing: usize,
     /// Live forks without a manifest.
     pub unclassified_forks: usize,
+    /// What the live repositories do not say, unclassified forks apart: one row per kind, in the order of the page.
+    pub gaps: Vec<GapRow>,
     /// Stewardship recap, sorted by active project count then steward name.
     pub stewards_recap: Vec<StewardRecap>,
     /// One row per stewardship assignment, sorted by steward, tier, name.
@@ -36,6 +38,15 @@ pub struct CoverageRow {
     /// The repositories behind `assessed` and `pending`, sorted by name.
     pub assessed_repos: Vec<RepoRef>,
     pub pending_repos: Vec<RepoRef>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GapRow {
+    pub gap: &'static str,
+    /// The repositories that should say it.
+    pub expected: usize,
+    /// Those that do not, sorted by name.
+    pub repos: Vec<RepoRef>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -114,7 +125,38 @@ impl Governance {
             })
             .collect();
 
+        fn is_service(p: &RepoStats) -> bool {
+            p.manifest.as_ref().is_some_and(|m| m.project_type == Some(ProjectType::Service))
+        }
+        fn production(p: &RepoStats) -> impl Iterator<Item = &str> {
+            let environments = p.manifest.iter().flat_map(|m| m.environments.iter().flatten());
+            environments
+                .filter(|e| e.environment_type == EnvironmentType::Production)
+                .map(|e| e.name.as_str())
+        }
         let names = StewardNames::of(live);
+        let gap = |gap: &'static str, expected: &dyn Fn(&RepoStats) -> bool, missing: &dyn Fn(&RepoStats) -> bool| {
+            let expected: Vec<&&RepoStats> = live.iter().filter(|p| !p.is_unclassified_fork() && expected(p)).collect();
+            let mut repos: Vec<RepoRef> = expected.iter().filter(|p| missing(p)).map(|p| RepoRef::of(p)).collect();
+            repos.sort_by(|a, b| a.name.cmp(&b.name));
+            GapRow {
+                gap,
+                expected: expected.len(),
+                repos,
+            }
+        };
+        let gaps = vec![
+            gap("manifest", &|_| true, &|p| p.manifest.is_none()),
+            gap("environments", &is_service, &|p| {
+                p.manifest.iter().flat_map(|m| m.environments.iter().flatten()).next().is_none()
+            }),
+            gap("production-deploy", &|p| production(p).next().is_some(), &|p| {
+                !production(p).any(|name| p.deploys.iter().any(|d| d.environment == name))
+            }),
+            gap("steward", &|p| p.manifest.is_some(), &|p| names.of_repo(p).is_empty()),
+            gap("second-steward", &|p| p.manifest.is_some(), &|p| names.of_repo(p).len() == 1),
+        ];
+
         let mut by_steward: BTreeMap<String, StewardRecap> = BTreeMap::new();
         for p in live {
             let Some(m) = &p.manifest else { continue };
@@ -187,6 +229,7 @@ impl Governance {
             with_compliance: compliances.len(),
             missing: live.len() - compliances.len() - unclassified_forks,
             unclassified_forks,
+            gaps,
             stewards_recap,
             assignments,
             steward_emails,
@@ -271,6 +314,52 @@ mod tests {
         assert_eq!(emails, [("app", "Gabriele Gustin"), ("svc", "Gabriele Gustin")]);
         assert!(agg.governance.assignments.iter().all(|a| a.steward == "Gabriele Gustin"));
         assert_eq!(agg.governance.assignments.len(), 3);
+    }
+
+    #[test]
+    fn what_a_repository_does_not_say_is_listed_among_those_that_should() {
+        let deploy = |environment: &str| crate::deploys::Deploy {
+            scope: None,
+            environment: environment.into(),
+            deployed_at: "2026-12-01T10:00:00Z".into(),
+            deployed_by: None,
+            commit: "aa11".into(),
+            hosts: vec![],
+            partial: vec![],
+            distance: None,
+        };
+        let service = |name: &str, environments: &str, stewards: &str| {
+            let manifest = format!(r#"{{ "schema_version": 1, "name": "x", "type": "service", "environments": [{environments}], "stewards": [{stewards}] }}"#);
+            with_manifest(repo(name, false), &manifest)
+        };
+        let production = r#"{ "name": "prod", "type": "production" }"#;
+        let mut told = service("told", production, r#""alice", "bob""#);
+        told.deploys = vec![deploy("prod")];
+        let mut under_another_name = service("under-another-name", production, r#""alice""#);
+        under_another_name.deploys = vec![deploy("production")];
+        let silent = service("silent", "", "");
+        let library = with_manifest(
+            repo("library", false),
+            r#"{ "schema_version": 1, "name": "x", "type": "library", "stewards": ["alice", "ALICE"] }"#,
+        );
+
+        let agg = Aggregates::calculate(&[told, under_another_name, silent, library, repo("bare", false)], &Default::default());
+        let gaps: Vec<_> = agg
+            .governance
+            .gaps
+            .iter()
+            .map(|g| (g.gap, g.expected, g.repos.iter().map(|r| r.name.as_str()).collect::<Vec<_>>()))
+            .collect();
+        assert_eq!(
+            gaps,
+            [
+                ("manifest", 5, vec!["bare"]),
+                ("environments", 3, vec!["silent"]),
+                ("production-deploy", 2, vec!["under-another-name"]),
+                ("steward", 4, vec!["silent"]),
+                ("second-steward", 4, vec!["library", "under-another-name"]),
+            ]
+        );
     }
 
     #[test]
