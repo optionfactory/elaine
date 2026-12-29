@@ -179,7 +179,7 @@
             <p>
                 {{ description_text }}
                 {{ kind }}, created <time data-tpl-datetime="created.iso" data-tpl-title="created.exact">{{ created.relative }}</time>,
-                last pushed <time data-tpl-datetime="pushed.iso" data-tpl-title="pushed.exact">{{ pushed.relative }}</time>,
+                last commit <time data-tpl-datetime="committed.iso" data-tpl-title="committed.exact">{{ committed.relative }}</time>,
                 updated <time data-tpl-datetime="updated.iso" data-tpl-title="updated.exact">{{ updated.relative }}</time>.
                 <span data-tpl-if="manifest && stewards.length == 0">No steward declared.</span>
                 <span data-tpl-if="stewards.length > 0">Stewards: <span data-tpl-each="stewards" data-tpl-var="s"><a data-tpl-href="s.href">{{ s.name }}</a>{{ s.separator }}</span></span>
@@ -681,7 +681,7 @@
                 description_text: descriptionOf(p),
                 kind: `${p.private ? 'Private' : 'Public'} ${p.fork ? 'fork' : 'repository'}`,
                 created: moment(p.created_at),
-                pushed: moment(p.pushed_at),
+                committed: moment(p.last_commit?.committed_at ?? p.pushed_at),
                 updated: moment(p.updated_at),
                 stewards: stewards.map((name, i) => ({ name, href: stewardHref(name), separator: i < stewards.length - 1 ? ', ' : '' })),
                 exceptions: [

@@ -102,7 +102,7 @@
                     <th scope="col" title="Known vulnerabilities in what the repository ships">Shipped vulnerabilities</th>
                     <th scope="col" class="number" title="Known vulnerabilities in test, dev or build dependencies, which do not ship">Build and test only</th>
                     <th scope="col" class="number">Outdated</th>
-                    <th scope="col" class="number">Last push</th>
+                    <th scope="col" class="number">Last commit</th>
                 </tr>
             </thead>
             <tbody>
@@ -120,7 +120,7 @@
                     </td>
                     <td class="number"><span class="figure" data-tpl-if="r.build_only_vulnerabilities != null">{{ r.build_only_vulnerabilities }}</span><span class="unscanned" data-tpl-if="r.build_only_vulnerabilities == null">no data</span><span class="cell-label">build and test only</span></td>
                     <td class="number"><span class="figure" data-tpl-if="r.outdated != null">{{ r.outdated }}</span><span class="unscanned" data-tpl-if="r.outdated == null">no data</span><span class="cell-label">outdated</span></td>
-                    <td class="number"><time data-tpl-datetime="r.pushed.iso" data-tpl-title="r.pushed.exact">{{ r.pushed.relative }}</time></td>
+                    <td class="number"><time data-tpl-datetime="r.committed.iso" data-tpl-title="r.committed.exact">{{ r.committed.relative }}</time></td>
                 </tr>
             </tbody>
         </table>
@@ -242,7 +242,7 @@
                 tier_text: tierText(r.tier),
                 vulns_kind: r.vulnerabilities > 0 ? 'found' : 'none',
                 vulns_step: barStep(r.vulnerabilities ?? 0),
-                pushed: { iso: r.pushed_at, relative: relativeTime(r.pushed_at), exact: exactTime(r.pushed_at) },
+                committed: { iso: r.last_commit_at, relative: relativeTime(r.last_commit_at), exact: exactTime(r.last_commit_at) },
             }));
             Templates.fromSelector('#title-template').withOverlay({ ...page, looks_after: looksAfterOf(repositories) }).renderToSelector('steward-title');
             Templates.fromSelector('#numbers-template').withOverlay(numbersOf(page, repositories)).renderToSelector('metrics-strip');

@@ -155,7 +155,10 @@ impl Elaine {
         );
         pb.set_message("Fetching repository list...");
 
-        let repos = self.fetch_all_repos(&client, &pb).await?;
+        let (mut repos, mut last_commits) = tokio::try_join!(self.fetch_all_repos(&client, &pb), client.fetch_last_commits())?;
+        for repo in &mut repos {
+            repo.last_commit = last_commits.remove(&repo.name);
+        }
 
         pb.set_message("Checking for renamed repositories...");
         let cached_by_id: std::collections::HashMap<u64, String> = self
@@ -302,7 +305,7 @@ impl Elaine {
         let central_manifests = Arc::new(self.load_central_manifests(&current_repo_names));
         let unchanged: Vec<String> = repos
             .values()
-            .filter(|r| self.stats.is_scan_fresh(&r.name, &r.updated_at, &r.pushed_at, &central_manifests))
+            .filter(|r| self.stats.is_scan_fresh(r, &central_manifests))
             .map(|r| r.name.clone())
             .collect();
         let names: Vec<String> = repos.keys().cloned().collect();
@@ -339,7 +342,7 @@ impl Elaine {
                 let _permit = sem.acquire().await.expect("semaphore closed");
                 let repo_name = repo.name.clone();
 
-                if data_store.is_scan_fresh(&repo_name, &repo.updated_at, &repo.pushed_at, &central_manifests) {
+                if data_store.is_scan_fresh(&repo, &central_manifests) {
                     crate::progress::advance(&pb, "repositories scanned");
                     return Ok(());
                 }

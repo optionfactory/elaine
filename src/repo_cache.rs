@@ -26,17 +26,17 @@ impl RepositoryStore {
         self.dir.join(format!("{}.json", repo_name))
     }
 
-    pub fn is_cache_valid(&self, repo_name: &str, expected_updated_at: &str, expected_pushed_at: &str) -> bool {
-        if expected_updated_at.is_empty() || expected_pushed_at.is_empty() {
+    pub fn is_cache_valid(&self, repo: &GithubRepository) -> bool {
+        if repo.updated_at.is_empty() || repo.last_commit.is_none() {
             return false;
         }
 
-        let tar_path = self.tarball_path(repo_name);
+        let tar_path = self.tarball_path(&repo.name);
         if !tar_path.exists() {
             return false;
         }
 
-        let meta_path = self.metadata_path(repo_name);
+        let meta_path = self.metadata_path(&repo.name);
         let Ok(data) = fs::read_to_string(meta_path) else {
             return false;
         };
@@ -45,11 +45,11 @@ impl RepositoryStore {
             return false;
         };
 
-        local_meta.updated_at == expected_updated_at && local_meta.pushed_at == expected_pushed_at
+        local_meta.updated_at == repo.updated_at && local_meta.last_commit == repo.last_commit
     }
 
     pub async fn sync_repo(&self, client: &GithubClient, repo: &GithubRepository, force: bool) -> Result<()> {
-        if !force && self.is_cache_valid(&repo.name, &repo.updated_at, &repo.pushed_at) {
+        if !force && self.is_cache_valid(repo) {
             return Ok(());
         }
 

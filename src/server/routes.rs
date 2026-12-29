@@ -55,7 +55,7 @@ pub async fn api_attention_handler(State(state): State<Arc<AppState>>) -> impl I
 struct StalenessRow {
     name: String,
     html_url: String,
-    pushed_at: String,
+    last_commit_at: String,
     months: i64,
     manifest: bool,
     unclassified_fork: bool,
@@ -65,7 +65,7 @@ struct StalenessRow {
     lifecycle: Option<LifecycleType>,
 }
 
-/// Months since the last push for live repositories. Depends on the current time,
+/// Months since the last commit on the default branch for live repositories. Depends on the current time,
 /// so it is computed per request instead of being cached with the aggregates.
 pub async fn api_staleness_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     const MONTH_SECONDS: f64 = 30.44 * 24.0 * 3600.0;
@@ -74,14 +74,14 @@ pub async fn api_staleness_handler(State(state): State<Arc<AppState>>) -> impl I
     let mut rows: Vec<StalenessRow> = cache
         .projects
         .iter()
-        .filter(|p| !p.archived && !p.pushed_at.is_empty())
+        .filter(|p| !p.archived)
         .filter_map(|p| {
-            let pushed: jiff::Timestamp = p.pushed_at.parse().ok()?;
-            let months = ((now - pushed).as_secs() as f64 / MONTH_SECONDS).floor() as i64;
+            let last_commit: jiff::Timestamp = p.last_commit_at().parse().ok()?;
+            let months = ((now - last_commit).as_secs() as f64 / MONTH_SECONDS).floor() as i64;
             Some(StalenessRow {
                 name: p.name.clone(),
                 html_url: p.html_url.clone(),
-                pushed_at: p.pushed_at.clone(),
+                last_commit_at: p.last_commit_at().to_string(),
                 months,
                 manifest: p.manifest.is_some(),
                 unclassified_fork: p.is_unclassified_fork(),

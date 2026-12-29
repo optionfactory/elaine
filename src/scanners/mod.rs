@@ -13,7 +13,7 @@ pub mod recheck;
 mod rust;
 pub mod secrets;
 
-use crate::github::GithubRepository;
+use crate::github::{GithubRepository, LastCommit};
 use crate::image_versions;
 use crate::sandbox::TarballSandbox;
 use crate::scanners::ansible::AnsibleScanner;
@@ -126,6 +126,9 @@ pub struct RepoStats {
     pub created_at: String,
     pub updated_at: String,
     pub pushed_at: String,
+    /// Missing in the scans of releases before 2.2, and for an empty repository.
+    #[serde(default)]
+    pub last_commit: Option<LastCommit>,
     pub archived: bool,
     pub fork: bool,
     pub disabled: bool,
@@ -190,6 +193,7 @@ impl RepoStats {
             created_at: repo.created_at.clone(),
             updated_at: repo.updated_at.clone(),
             pushed_at: repo.pushed_at.clone(),
+            last_commit: repo.last_commit.clone(),
             archived: repo.archived,
             fork: repo.fork,
             disabled: repo.disabled,
@@ -210,6 +214,12 @@ impl RepoStats {
             checked_dependencies: BTreeMap::new(),
         }
     }
+
+    /// When someone last worked on the default branch; the last push for a scan that does not say it.
+    pub fn last_commit_at(&self) -> &str {
+        self.last_commit.as_ref().map_or(&self.pushed_at, |c| &c.committed_at)
+    }
+
     /// Whether the alert mails cover the repository: not archived, and not declared a prototype or at its end of life.
     /// A repository without a declared lifecycle is covered.
     pub fn is_alerted(&self) -> bool {

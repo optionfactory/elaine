@@ -4,6 +4,7 @@ use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use reqwest::header::{ACCEPT, AUTHORIZATION, USER_AGENT};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -24,6 +25,19 @@ pub struct GithubRepository {
     pub private: bool,
     #[serde(default)]
     pub description: Option<String>,
+    /// Not in the list of repositories: `sync` adds it. Missing in the metadata of earlier releases, and for an empty
+    /// repository.
+    #[serde(default)]
+    pub last_commit: Option<LastCommit>,
+}
+
+/// The last commit of the default branch. It tells whether the content changed, which `pushed_at` does not: a pushed
+/// tag, as every deploy leaves, moves that too.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LastCommit {
+    pub oid: String,
+    #[serde(alias = "committedDate")]
+    pub committed_at: String,
 }
 
 #[derive(Clone)]
@@ -83,6 +97,39 @@ impl GithubClient {
         Ok(resp.json().await?)
     }
 
+    /// By repository name.
+    pub async fn fetch_last_commits(&self) -> Result<BTreeMap<String, LastCommit>> {
+        const QUERY: &str = "query($organization: String!, $cursor: String) {
+            organization(login: $organization) {
+                repositories(first: 100, after: $cursor) {
+                    pageInfo { hasNextPage endCursor }
+                    nodes { name defaultBranchRef { target { ... on Commit { oid committedDate } } } }
+                }
+            }
+        }";
+        let mut commits = BTreeMap::new();
+        let mut cursor = None;
+        loop {
+            let body = self
+                .client
+                .post("https://api.github.com/graphql")
+                .header(AUTHORIZATION, format!("Bearer {}", self.token))
+                .header(USER_AGENT, "elaine")
+                .json(&serde_json::json!({ "query": QUERY, "variables": { "organization": self.organization, "cursor": cursor } }))
+                .send()
+                .await?
+                .error_for_status()?
+                .text()
+                .await?;
+            let page = last_commits_page(&body)?;
+            commits.extend(page.commits);
+            if page.next_cursor.is_none() {
+                return Ok(commits);
+            }
+            cursor = page.next_cursor;
+        }
+    }
+
     pub async fn download_tarball(&self, repo: &str, branch: &str) -> Result<reqwest::Response> {
         let url = format!("https://api.github.com/repos/{}/{}/tarball/{}", self.organization, repo, branch);
         let resp = self
@@ -97,6 +144,44 @@ impl GithubClient {
 
         Ok(resp)
     }
+}
+
+struct LastCommitsPage {
+    commits: BTreeMap<String, LastCommit>,
+    next_cursor: Option<String>,
+}
+
+/// GitHub answers a query it refuses with 200 and `errors`.
+fn last_commits_page(body: &str) -> Result<LastCommitsPage> {
+    let mut body: serde_json::Value = serde_json::from_str(body)?;
+    if let Some(errors) = body.get("errors") {
+        anyhow::bail!("GitHub refused the query of the last commits: {errors}");
+    }
+    let repositories = &mut body["data"]["organization"]["repositories"];
+    let next_cursor = match repositories["pageInfo"]["hasNextPage"].as_bool() {
+        Some(true) => Some(
+            repositories["pageInfo"]["endCursor"]
+                .as_str()
+                .context("a page of last commits without its cursor")?
+                .to_string(),
+        ),
+        Some(false) => None,
+        None => anyhow::bail!("GitHub answered the query of the last commits without repositories"),
+    };
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Repository {
+        name: String,
+        default_branch_ref: Option<Branch>,
+    }
+    #[derive(Deserialize)]
+    struct Branch {
+        target: LastCommit,
+    }
+    let nodes: Vec<Repository> = serde_json::from_value(repositories["nodes"].take())?;
+    let commits = nodes.into_iter().filter_map(|r| Some((r.name, r.default_branch_ref?.target))).collect();
+    Ok(LastCommitsPage { commits, next_cursor })
 }
 
 /// The token of the app's installation on the organization, which GitHub lets live for one hour: enough for a sync,
@@ -183,6 +268,24 @@ fn app_jwt(app_id: u64, key_pem: &str, now: u64) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_of_last_commits_leaves_out_the_empty_repositories_and_an_error_is_not_an_empty_page() {
+        let page = last_commits_page(
+            r#"{"data":{"organization":{"repositories":{"pageInfo":{"hasNextPage":true,"endCursor":"abc"},"nodes":[
+                {"name":"acme","defaultBranchRef":{"target":{"oid":"505212","committedDate":"2024-01-02T00:00:00Z"}}},
+                {"name":"empty","defaultBranchRef":null}]}}}}"#,
+        )
+        .unwrap();
+        assert_eq!(page.next_cursor.as_deref(), Some("abc"));
+        let commit = LastCommit {
+            oid: "505212".into(),
+            committed_at: "2024-01-02T00:00:00Z".into(),
+        };
+        assert_eq!(page.commits, BTreeMap::from([("acme".to_string(), commit)]));
+
+        assert!(last_commits_page(r#"{"data":{"organization":null},"errors":[{"message":"Resource not accessible"}]}"#).is_err());
+    }
 
     /// A key made for this test, of no app.
     const KEY: &str = include_str!("github_app_test_key.pem");

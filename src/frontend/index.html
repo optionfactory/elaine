@@ -241,7 +241,7 @@
                 <th scope="col">Stewards</th>
                 <th scope="col">Shipped vulnerabilities</th>
                 <th scope="col">Outdated</th>
-                <th scope="col">Last push</th>
+                <th scope="col">Last commit</th>
             </tr>
         </thead>
         <tbody></tbody>
@@ -314,7 +314,7 @@
                 <span class="figure" data-tpl-class-append="row.outdated.kind">{{ row.outdated.text }}</span>
                 <span class="cell-label">outdated</span>
             </td>
-            <td class="pushed"><time data-tpl-datetime="row.pushed.iso" data-tpl-title="row.pushed.exact">{{ row.pushed.relative }}</time><small>{{ row.pushed.date }}</small></td>
+            <td class="last-commit"><time data-tpl-datetime="row.committed.iso" data-tpl-title="row.committed.exact">{{ row.committed.relative }}</time><small>{{ row.committed.date }}</small></td>
         </tr>
     </template>
 
@@ -403,6 +403,7 @@
                 p.disabled && { text: 'Disabled', kind: 'attention' },
             ].filter(Boolean);
             const outdated = p.outdated_dependencies;
+            const committedAt = p.last_commit?.committed_at ?? p.pushed_at;
             const stewards = m?.stewards ?? [];
             const more = stewards.slice(2);
             return {
@@ -419,7 +420,7 @@
                 more_stewards_title: more.join(', '),
                 vulns: shippedVulnerabilities(p),
                 outdated: outdated == null ? { text: '–', kind: 'unknown' } : { text: String(outdated.length), kind: '' },
-                pushed: { iso: p.pushed_at, relative: relativeTime(p.pushed_at), exact: exactTime(p.pushed_at), date: p.pushed_at?.slice(0, 10) ?? '' },
+                committed: { iso: committedAt, relative: relativeTime(committedAt), exact: exactTime(committedAt), date: committedAt?.slice(0, 10) ?? '' },
             };
         }
 

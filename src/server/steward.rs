@@ -43,7 +43,7 @@ struct StewardRepository<'a> {
     /// Only in what builds or tests it.
     build_only_vulnerabilities: Option<usize>,
     outdated: Option<usize>,
-    pushed_at: &'a str,
+    last_commit_at: &'a str,
 }
 
 #[derive(Debug, Serialize)]
@@ -99,7 +99,7 @@ fn find_steward<'a>(projects: &'a [RepoStats], steward: &str) -> Option<StewardP
                     vulnerabilities: p.vulnerability_counts().map(|(shipped, _)| shipped),
                     build_only_vulnerabilities: p.vulnerability_counts().map(|(_, build_only)| build_only),
                     outdated: p.outdated_dependencies.as_ref().map(Vec::len),
-                    pushed_at: &p.pushed_at,
+                    last_commit_at: p.last_commit_at(),
                 }
             })
             .collect(),

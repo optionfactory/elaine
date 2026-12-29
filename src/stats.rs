@@ -1,4 +1,5 @@
 use crate::alert::LastPush;
+use crate::github::GithubRepository;
 use crate::images::ImageScan;
 use crate::scanners::{CentralManifests, CheckStatus, Dependency, RepoStats, SCAN_FORMAT, ScannerKind};
 use anyhow::{Context, Result};
@@ -103,8 +104,8 @@ impl StatsStore {
 
     /// Not fresh either when the central manifests now declare something else for the repository than its last scan
     /// shows.
-    pub fn is_scan_fresh(&self, repo_name: &str, updated_at: &str, pushed_at: &str, central_manifests: &CentralManifests) -> bool {
-        let Ok(data) = fs::read_to_string(self.project_file_path(repo_name)) else {
+    pub fn is_scan_fresh(&self, repo: &GithubRepository, central_manifests: &CentralManifests) -> bool {
+        let Ok(data) = fs::read_to_string(self.project_file_path(&repo.name)) else {
             return false;
         };
         let Ok(prev) = serde_json::from_str::<RepoStats>(&data) else {
@@ -115,8 +116,9 @@ impl StatsStore {
             .values()
             .flat_map(|checks| checks.values())
             .any(|status| *status == CheckStatus::Failed);
-        prev.pushed_at == pushed_at
-            && prev.updated_at == updated_at
+        repo.last_commit.is_some()
+            && prev.last_commit == repo.last_commit
+            && prev.updated_at == repo.updated_at
             && !has_failed_checks
             && prev.scan_format == SCAN_FORMAT
             && central_manifests.agree_with(&prev)
@@ -329,7 +331,7 @@ fn write_private(path: &Path, contents: &[u8]) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::github::GithubRepository;
+    use crate::github::LastCommit;
     use crate::scanners::ScannerKind;
     use tempfile::TempDir;
 
@@ -339,66 +341,87 @@ mod tests {
         (dir, store)
     }
 
-    /// Writes a scan file for `name` carrying the given GitHub timestamps.
-    fn write_scan(store: &StatsStore, name: &str, updated_at: &str, pushed_at: &str) {
+    fn acme() -> GithubRepository {
+        GithubRepository {
+            name: "acme".into(),
+            updated_at: "2024-01-01T00:00:00Z".into(),
+            pushed_at: "2024-01-02T00:00:00Z".into(),
+            last_commit: Some(LastCommit {
+                oid: "505212".into(),
+                committed_at: "2024-01-02T00:00:00Z".into(),
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn write_scan(store: &StatsStore, name: &str) {
         let repo = GithubRepository {
             name: name.to_string(),
-            updated_at: updated_at.to_string(),
-            pushed_at: pushed_at.to_string(),
-            ..Default::default()
+            ..acme()
         };
         store.save_project_scan(&RepoStats::new_from_github(&repo)).unwrap();
     }
 
     #[test]
-    fn fresh_when_fingerprints_match() {
+    fn fresh_when_only_a_tag_was_pushed() {
         let (_dir, store) = fresh_store();
-        write_scan(&store, "acme", "2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z");
-        assert!(store.is_scan_fresh("acme", "2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z", &CentralManifests::default()));
+        write_scan(&store, "acme");
+        let deployed = GithubRepository {
+            pushed_at: "2024-01-09T00:00:00Z".into(),
+            ..acme()
+        };
+        assert!(store.is_scan_fresh(&deployed, &CentralManifests::default()));
     }
 
     #[test]
-    fn stale_when_pushed_at_differs() {
+    fn stale_when_the_default_branch_has_another_commit() {
         let (_dir, store) = fresh_store();
-        write_scan(&store, "acme", "2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z");
-        assert!(!store.is_scan_fresh("acme", "2024-01-01T00:00:00Z", "2024-01-09T00:00:00Z", &CentralManifests::default()));
+        write_scan(&store, "acme");
+        let committed = GithubRepository {
+            last_commit: Some(LastCommit {
+                oid: "eff768".into(),
+                committed_at: "2024-01-09T00:00:00Z".into(),
+            }),
+            ..acme()
+        };
+        assert!(!store.is_scan_fresh(&committed, &CentralManifests::default()));
     }
 
     #[test]
     fn stale_when_updated_at_differs() {
         let (_dir, store) = fresh_store();
-        write_scan(&store, "acme", "2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z");
-        assert!(!store.is_scan_fresh("acme", "2024-09-01T00:00:00Z", "2024-01-02T00:00:00Z", &CentralManifests::default()));
+        write_scan(&store, "acme");
+        let updated = GithubRepository {
+            updated_at: "2024-09-01T00:00:00Z".into(),
+            ..acme()
+        };
+        assert!(!store.is_scan_fresh(&updated, &CentralManifests::default()));
+    }
+
+    #[test]
+    fn stale_when_no_last_commit_is_known() {
+        let (_dir, store) = fresh_store();
+        let unknown = GithubRepository { last_commit: None, ..acme() };
+        store.save_project_scan(&RepoStats::new_from_github(&unknown)).unwrap();
+        assert!(!store.is_scan_fresh(&unknown, &CentralManifests::default()));
     }
 
     #[test]
     fn stale_when_prior_scan_has_failed_checks() {
         let (_dir, store) = fresh_store();
-        let repo = GithubRepository {
-            name: "acme".to_string(),
-            updated_at: "2024-01-01T00:00:00Z".to_string(),
-            pushed_at: "2024-01-02T00:00:00Z".to_string(),
-            ..Default::default()
-        };
-        let mut stats = RepoStats::new_from_github(&repo);
+        let mut stats = RepoStats::new_from_github(&acme());
         stats.record_check(ScannerKind::Npm, "vulns", CheckStatus::Failed);
         store.save_project_scan(&stats).unwrap();
-        assert!(!store.is_scan_fresh("acme", "2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z", &CentralManifests::default()));
+        assert!(!store.is_scan_fresh(&acme(), &CentralManifests::default()));
     }
 
     #[test]
     fn stale_when_scanned_with_an_older_format() {
         let (_dir, store) = fresh_store();
-        let repo = GithubRepository {
-            name: "acme".to_string(),
-            updated_at: "2024-01-01T00:00:00Z".to_string(),
-            pushed_at: "2024-01-02T00:00:00Z".to_string(),
-            ..Default::default()
-        };
-        let mut stats = RepoStats::new_from_github(&repo);
+        let mut stats = RepoStats::new_from_github(&acme());
         stats.scan_format = SCAN_FORMAT - 1;
         store.save_project_scan(&stats).unwrap();
-        assert!(!store.is_scan_fresh("acme", "2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z", &CentralManifests::default()));
+        assert!(!store.is_scan_fresh(&acme(), &CentralManifests::default()));
     }
 
     #[test]
@@ -410,40 +433,27 @@ mod tests {
             orphans: Vec::new(),
         };
         let declared = central(r#"{"schema_version":1,"name":"acme","lifecycle":"active"}"#);
-        let repo = GithubRepository {
-            name: "acme".to_string(),
-            updated_at: "2024-01-01T00:00:00Z".to_string(),
-            pushed_at: "2024-01-02T00:00:00Z".to_string(),
-            ..Default::default()
-        };
-        let mut stats = RepoStats::new_from_github(&repo);
+        let mut stats = RepoStats::new_from_github(&acme());
         stats.manifest = declared.manifests["acme"].clone();
         stats.manifest_central = true;
         store.save_project_scan(&stats).unwrap();
 
-        assert!(store.is_scan_fresh("acme", "2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z", &declared));
+        assert!(store.is_scan_fresh(&acme(), &declared));
         let changed = central(r#"{"schema_version":1,"name":"acme","lifecycle":"end-of-life"}"#);
-        assert!(!store.is_scan_fresh("acme", "2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z", &changed));
+        assert!(!store.is_scan_fresh(&acme(), &changed));
     }
 
     #[test]
     fn stale_when_no_prior_scan() {
         let (_dir, store) = fresh_store();
-        assert!(!store.is_scan_fresh("ghost", "2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z", &CentralManifests::default()));
-    }
-
-    #[test]
-    fn stale_when_timestamps_empty() {
-        let (_dir, store) = fresh_store();
-        write_scan(&store, "acme", "2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z");
-        assert!(!store.is_scan_fresh("acme", "", "2024-01-02T00:00:00Z", &CentralManifests::default()));
+        assert!(!store.is_scan_fresh(&acme(), &CentralManifests::default()));
     }
 
     #[test]
     fn remove_deletes_only_target_scan() {
         let (_dir, store) = fresh_store();
-        write_scan(&store, "acme", "2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z");
-        write_scan(&store, "other", "2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z");
+        write_scan(&store, "acme");
+        write_scan(&store, "other");
         store.remove_project_scan("acme").unwrap();
         assert!(!store.project_file_path("acme").exists());
         assert!(store.project_file_path("other").exists());
@@ -522,9 +532,9 @@ mod tests {
     #[test]
     fn clean_orphans_removes_stale_scans_only() {
         let (_dir, store) = fresh_store();
-        write_scan(&store, "renamed-old", "2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z");
-        write_scan(&store, "renamed-new", "2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z");
-        write_scan(&store, "kept", "2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z");
+        write_scan(&store, "renamed-old");
+        write_scan(&store, "renamed-new");
+        write_scan(&store, "kept");
 
         let current: std::collections::HashSet<&str> = ["renamed-new", "kept"].into_iter().collect();
         store.clean_orphans(&current).unwrap();

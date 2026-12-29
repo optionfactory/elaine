@@ -97,9 +97,9 @@
         <section-title>
             <h2>Repositories by inactivity</h2>
             <p>
-                Live repositories without a push in the last 60 days, the longest first. The mark weighs the time against
-                the lifecycle: an active repository a year stale comes first, an end-of-life or unmaintained one is
-                expected to be stale.
+                Live repositories without a commit on the default branch in the last 60 days, the longest first. The mark
+                weighs the time against the lifecycle: an active repository a year stale comes first, an end-of-life or
+                unmaintained one is expected to be stale.
             </p>
         </section-title>
 
@@ -204,7 +204,7 @@
             <thead>
                 <tr>
                     <th scope="col">Repository</th>
-                    <th scope="col">Last push</th>
+                    <th scope="col">Last commit</th>
                     <th scope="col">Stale for</th>
                     <th scope="col">Type</th>
                     <th scope="col">Tier</th>
@@ -214,7 +214,7 @@
             <tbody>
                 <tr data-tpl-each="self" data-tpl-var="r">
                     <td class="repository"><a class="name" data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></td>
-                    <td><time data-tpl-datetime="r.pushed_at" data-tpl-title="#elaine:exactTime(r.pushed_at)">{{ #elaine:relativeTime(r.pushed_at) }}</time></td>
+                    <td><time data-tpl-datetime="r.last_commit_at" data-tpl-title="#elaine:exactTime(r.last_commit_at)">{{ #elaine:relativeTime(r.last_commit_at) }}</time></td>
                     <td><exception-pill data-tpl-class="r.mark">{{ r.months }} months</exception-pill></td>
                     <td colspan="3" data-tpl-if="r.unclassified_fork"><exception-pill class="attention">Unclassified fork</exception-pill></td>
                     <td colspan="3" data-tpl-if="!r.manifest && !r.unclassified_fork"><exception-pill class="attention">No manifest</exception-pill></td>
@@ -336,7 +336,7 @@
         Templates.fromSelector('#steward-emails-template').withOverlay(g.steward_emails).renderToSelector('steward-emails-grid');
         Templates.fromSelector('#end-of-life-template').withOverlay(g.end_of_life_unarchived).renderToSelector('end-of-life-grid');
 
-        /// Six months without a push is worth a look, a year on an active repository first; an end-of-life or unmaintained
+        /// Six months without a commit is worth a look, a year on an active repository first; an end-of-life or unmaintained
         /// repository is expected to be stale.
         function staleMark(months, lifecycle) {
             if (months <= 6 || lifecycle === 'end-of-life' || lifecycle === 'unmaintained') {

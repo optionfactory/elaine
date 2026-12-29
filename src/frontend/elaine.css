@@ -1417,7 +1417,7 @@ table.repositories {
         opacity: 0.6;
     }
 
-    .pushed small {
+    .last-commit small {
         color: var(--text-muted);
         font-size: 0.75rem;
         font-variant-numeric: tabular-nums;
@@ -1435,7 +1435,7 @@ table.repositories {
         .repository p,
         .classification exception-pills,
         .vulnerabilities small,
-        .pushed small {
+        .last-commit small {
             grid-row: 2;
         }
 
@@ -1454,7 +1454,7 @@ table.repositories {
         }
 
         .outdated,
-        .pushed {
+        .last-commit {
             justify-items: end;
         }
 
@@ -1514,11 +1514,11 @@ table.repositories {
     }
 
     .outdated,
-    .pushed {
+    .last-commit {
         text-align: right;
     }
 
-    .pushed {
+    .last-commit {
         white-space: nowrap;
     }
 
@@ -1534,7 +1534,7 @@ table.repositories {
             position: relative;
             grid-template-columns: minmax(0, 1fr) auto;
             grid-template-areas:
-                "repository pushed"
+                "repository last-commit"
                 "classification classification"
                 "vulnerabilities outdated";
             gap: 0.625rem 0.75rem;
@@ -1570,8 +1570,8 @@ table.repositories {
             }
         }
 
-        .pushed {
-            grid-area: pushed;
+        .last-commit {
+            grid-area: last-commit;
             color: var(--text-muted);
             font-size: 0.75rem;
         }
@@ -1596,7 +1596,7 @@ table.repositories {
             }
         }
 
-        .pushed small {
+        .last-commit small {
             display: none;
         }
 
