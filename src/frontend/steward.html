@@ -37,7 +37,7 @@
         <nav aria-label="Sections">
             <a href="#attention">To do</a>
             <a href="#repositories">Repositories</a>
-            <a href="#deploys">Deploys</a>
+            <a href="#environments">Environments</a>
             <a href="#compliance">Pending compliance</a>
         </nav>
     </header>
@@ -55,8 +55,9 @@
         <section-title>
             <h2>What needs a steward</h2>
             <p>
-                The most urgent first: repositories with new vulnerabilities in the last push, a committed secret, a failed scan, no
-                commit for more than six months, an assessment still pending, or end of life and not archived.
+                The most urgent first: repositories with new vulnerabilities in the last push, a committed secret, known
+                vulnerabilities in production on the internet (or no check for them), a failed scan, no commit for more
+                than six months, an assessment still pending, or end of life and not archived.
             </p>
         </section-title>
         <steward-attention-grid>
@@ -77,12 +78,15 @@
         </steward-repositories-grid>
     </section>
 
-    <section id="deploys">
+    <section id="environments">
         <section-title>
-            <h2>Latest deploys</h2>
-            <p>The latest of each environment and host, the most recent first; only of the repositories whose deploys leave a tag.</p>
+            <h2>Environments</h2>
+            <p>
+                The latest deploys, the most recent first, then the declared environments without a recorded one, production
+                first, the local ones left out: only the deploys that leave a tag are recorded.
+            </p>
         </section-title>
-        <steward-deploys-grid></steward-deploys-grid>
+        <steward-environments-grid></steward-environments-grid>
     </section>
 
     <section id="compliance">
@@ -169,8 +173,8 @@
         </table>
     </template>
 
-    <template id="deploys-template">
-        <p class="nothing" data-tpl-if="self.length == 0">No deploy recorded.</p>
+    <template id="environments-template">
+        <p class="nothing" data-tpl-if="self.length == 0">No environments declared and no deploys recorded.</p>
         <table class="listing stacks" data-tpl-if="self.length > 0">
             <thead>
                 <tr>
@@ -192,11 +196,12 @@
                         <span data-tpl-if="d.scope">of <span class="code">{{ d.scope }}</span></span>
                         <exception-pill class="attention" data-tpl-if="d.undeclared">Not in the manifest</exception-pill>
                     </td>
-                    <td>
+                    <td data-tpl-if="!d.deployed_at">No deploy recorded</td>
+                    <td data-tpl-if="d.deployed_at">
                         <time data-tpl-datetime="d.deployed_at" data-tpl-title="d.deployed_exact">{{ d.deployed_relative }}</time>{{ d.by }}
                         <exception-pill class="attention" data-tpl-if="d.partial" data-tpl-title="d.partial">Partial</exception-pill>
                     </td>
-                    <td><a class="code" data-tpl-href="d.commit_href" target="_blank" rel="noopener noreferrer">{{ d.short_commit }}</a> {{ d.distance_text }}</td>
+                    <td><a class="code" data-tpl-if="d.deployed_at" data-tpl-href="d.commit_href" target="_blank" rel="noopener noreferrer">{{ d.short_commit }}</a> {{ d.distance_text }}</td>
                     <td class="code">{{ d.hosts }}</td>
                 </tr>
             </tbody>
@@ -249,10 +254,11 @@
             data_residency: 'Data residency',
             ads: 'ADS',
         };
-        const DETAILS = ['metrics-strip', '#attention', '#repositories', '#deploys', '#compliance'];
+        const DETAILS = ['metrics-strip', '#attention', '#repositories', '#environments', '#compliance'];
         const MONTH_MS = 30.44 * 24 * 3600 * 1000;
         const linked = name => ({ name, href: repositoryHref(name) });
         const counted = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+        const typeUnlessNamed = ({ environment, environment_type }) => environment_type && environment_type !== environment ? environment_type : '';
         const tierText = tier => tier ? tier.replace('tier', 'tier ') : 'unspecified';
 
         /// The bar of a number of vulnerabilities, on the fixed scale of the other pages: a quarter from 1, half from
@@ -303,6 +309,16 @@
             return `Looks after ${counted(repositories.length, 'live repository', 'live repositories')}, ${critical} of them tier 1 or 2; the only steward of ${alone}.`;
         }
 
+        function productionNeed({ vulnerabilities, image_vulnerabilities }) {
+            const parts = [
+                vulnerabilities === null && 'dependencies not checked',
+                vulnerabilities > 0 && counted(vulnerabilities, 'vulnerability', 'vulnerabilities'),
+                image_vulnerabilities > 0 && `${image_vulnerabilities} in its images`,
+            ].filter(Boolean);
+            const found = vulnerabilities > 0 || image_vulnerabilities > 0;
+            return { text: `In production: ${parts.join(', ')}`, mark: found ? 'filled' : 'attention' };
+        }
+
         /// What a repository waits for, the most urgent first.
         function needsOf(r, pending) {
             const months = Math.floor((Date.now() - new Date(r.last_commit_at).getTime()) / MONTH_MS);
@@ -311,6 +327,7 @@
             return [
                 r.new_vulnerabilities > 0 && { text: counted(r.new_vulnerabilities, 'new vulnerability', 'new vulnerabilities'), mark: 'filled' },
                 r.committed_secrets > 0 && { text: counted(r.committed_secrets, 'committed secret', 'committed secrets'), mark: 'filled' },
+                r.production_risk && productionNeed(r.production_risk),
                 r.failed_checks > 0 && { text: counted(r.failed_checks, 'failed check', 'failed checks'), mark: 'attention' },
                 r.lifecycle === 'end-of-life' && { text: 'End of life, to archive', mark: 'attention' },
                 stale !== '' && { text: `No commit for ${months} months`, mark: 'attention' },
@@ -361,11 +378,12 @@
                 ...linked(d.name),
                 html_url: d.html_url,
                 environment: d.environment,
-                environment_type: d.environment_type && d.environment_type !== d.environment ? d.environment_type : '',
+                environment_type: typeUnlessNamed(d),
                 undeclared: d.undeclared,
                 hosts: d.hosts.join(', '),
             }));
-            Templates.fromSelector('#deploys-template').withOverlay(deploys).renderToSelector('steward-deploys-grid');
+            const withoutDeploys = page.without_deploys.map(e => ({ ...e, ...linked(e.name), environment_type: typeUnlessNamed(e) }));
+            Templates.fromSelector('#environments-template').withOverlay([...deploys, ...withoutDeploys]).renderToSelector('steward-environments-grid');
             Templates.fromSelector('#repositories-template').withOverlay(repositories).renderToSelector('steward-repositories-grid');
             Templates.fromSelector('#compliance-template').withOverlay({
                 repositories: repositories.length,

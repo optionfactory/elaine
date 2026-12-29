@@ -12,8 +12,8 @@ pub use environments::Environments;
 pub(crate) use environments::{DeployRow, latest_deploys};
 pub(crate) use governance::FRAMEWORKS;
 pub use governance::Governance;
-pub(crate) use security::Exposure;
 pub use security::Security;
+pub(crate) use security::{Exposure, ProductionRow};
 pub use updates::Updates;
 
 use crate::images::ImageScan;

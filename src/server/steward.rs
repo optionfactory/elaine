@@ -1,7 +1,7 @@
 use super::AppState;
-use super::aggregates::{DeployRow, FRAMEWORKS, SinceLastPush, StewardNames, latest_deploys, manifest_meta, steward_name, tier_weight};
+use super::aggregates::{DeployRow, FRAMEWORKS, ProductionRow, SinceLastPush, StewardNames, latest_deploys, manifest_meta, steward_name, tier_weight};
 use crate::scanners::{CheckStatus, RepoStats};
-use crate::schema::{ComplianceManifest, LifecycleType, ProjectType, ServiceTier};
+use crate::schema::{ComplianceManifest, EnvironmentType, LifecycleType, ProjectType, ServiceTier};
 use axum::{
     Json,
     extract::{Path, State},
@@ -40,6 +40,9 @@ struct StewardPage<'a> {
     repositories: Vec<StewardRepository<'a>>,
     /// The latest deploys of the live repositories, the most recent first.
     deploys: Vec<DeployRow>,
+    /// The declared environments no recorded deploy reached, production first; not the local ones, which are the
+    /// developer's own machine.
+    without_deploys: Vec<EnvironmentWithoutDeploys<'a>>,
     /// The frameworks still pending on at least one of the live repositories.
     pending: Vec<PendingFramework<'a>>,
     /// Live repositories whose manifest has no compliance block.
@@ -66,6 +69,24 @@ struct StewardRepository<'a> {
     new_vulnerabilities: usize,
     committed_secrets: usize,
     failed_checks: usize,
+    /// `None` when it is not in production on the internet, or it was checked and nothing was found.
+    production_risk: Option<ProductionRisk>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+struct ProductionRisk {
+    /// In what the default branch ships; `None` when it was not checked.
+    vulnerabilities: Option<usize>,
+    /// Fixable high and critical vulnerabilities of the images it runs.
+    image_vulnerabilities: usize,
+}
+
+#[derive(Debug, Serialize)]
+struct EnvironmentWithoutDeploys<'a> {
+    name: &'a str,
+    html_url: &'a str,
+    environment: &'a str,
+    environment_type: EnvironmentType,
 }
 
 #[derive(Debug, Serialize)]
@@ -74,7 +95,12 @@ struct PendingFramework<'a> {
     repositories: Vec<&'a str>,
 }
 
-fn find_steward<'a>(projects: &'a [RepoStats], since_last_push: Option<&SinceLastPush>, steward: &str) -> Option<StewardPage<'a>> {
+fn find_steward<'a>(
+    projects: &'a [RepoStats],
+    since_last_push: Option<&SinceLastPush>,
+    production: &[ProductionRow],
+    steward: &str,
+) -> Option<StewardPage<'a>> {
     let named = |p: &&'a RepoStats| p.manifest.iter().flat_map(|m| m.stewards.iter().flatten()).any(|s| same_steward(s, steward));
     let all: Vec<&RepoStats> = projects.iter().filter(named).collect();
     if all.is_empty() {
@@ -100,6 +126,19 @@ fn find_steward<'a>(projects: &'a [RepoStats], since_last_push: Option<&SinceLas
         .filter(|f| !f.repositories.is_empty())
         .collect();
     let without_compliance = live.iter().filter(|p| compliance(p).is_none()).map(|p| p.name.as_str()).collect();
+
+    let mut without_deploys: Vec<EnvironmentWithoutDeploys> = live
+        .iter()
+        .flat_map(|p| p.manifest.iter().flat_map(|m| m.environments.iter().flatten()).map(move |e| (p, e)))
+        .filter(|(p, e)| e.environment_type != EnvironmentType::Local && p.deploys.iter().all(|d| d.environment != e.name))
+        .map(|(p, e)| EnvironmentWithoutDeploys {
+            name: &p.name,
+            html_url: &p.html_url,
+            environment: &e.name,
+            environment_type: e.environment_type,
+        })
+        .collect();
+    without_deploys.sort_by_key(|e| e.environment_type != EnvironmentType::Production);
 
     Some(StewardPage {
         steward: written_as
@@ -135,10 +174,15 @@ fn find_steward<'a>(projects: &'a [RepoStats], since_last_push: Option<&SinceLas
                         .flat_map(|checks| checks.values())
                         .filter(|s| **s == CheckStatus::Failed)
                         .count(),
+                    production_risk: production.iter().find(|row| row.repo.name == p.name).map(|row| ProductionRisk {
+                        vulnerabilities: row.vulns,
+                        image_vulnerabilities: row.image_vulns,
+                    }),
                 }
             })
             .collect(),
         deploys: latest_deploys(&live),
+        without_deploys,
         pending,
         without_compliance,
     })
@@ -146,7 +190,8 @@ fn find_steward<'a>(projects: &'a [RepoStats], since_last_push: Option<&SinceLas
 
 pub async fn api_steward_handler(State(state): State<Arc<AppState>>, Path(steward): Path<String>) -> impl IntoResponse {
     let cache = state.cache.read().await;
-    match find_steward(&cache.projects, cache.attention.since_last_push.as_ref(), &steward) {
+    let production = &cache.aggregates.security.production;
+    match find_steward(&cache.projects, cache.attention.since_last_push.as_ref(), production, &steward) {
         Some(page) => Json(page).into_response(),
         None => (StatusCode::NOT_FOUND, "No repository names this steward").into_response(),
     }
@@ -155,6 +200,7 @@ pub async fn api_steward_handler(State(state): State<Arc<AppState>>, Path(stewar
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::server::aggregates::Aggregates;
     use crate::server::aggregates::testutil::{repo, with_manifest};
 
     #[test]
@@ -210,13 +256,41 @@ mod tests {
             }],
         };
         let projects = [alone, shared];
-        let page = find_steward(&projects, Some(&since), "Jane Doe").unwrap();
+        let page = find_steward(&projects, Some(&since), &[], "Jane Doe").unwrap();
         let rows: Vec<_> = page
             .repositories
             .iter()
             .map(|r| (r.name, r.only_steward, r.new_vulnerabilities, r.failed_checks))
             .collect();
         assert_eq!(rows, [("alone", true, 0, 1), ("shared", false, 1, 0)]);
+    }
+
+    #[test]
+    fn a_steward_sees_what_is_at_risk_in_production_and_the_environments_without_deploys() {
+        let mut shop = with_manifest(
+            repo("shop", false),
+            r#"{ "schema_version": 1, "name": "x", "stewards": ["Jane Doe"], "environments": [ { "name": "local", "type": "local" }, { "name": "test", "type": "testing" }, { "name": "qa", "type": "testing" }, { "name": "prod", "type": "production", "ingress": "internet" } ] }"#,
+        );
+        shop.deploys = vec![crate::deploys::Deploy {
+            scope: None,
+            environment: "test".into(),
+            deployed_at: "2026-12-01T10:00:00Z".into(),
+            deployed_by: None,
+            commit: "aa11".into(),
+            hosts: vec![],
+            partial: vec![],
+            distance: None,
+        }];
+        let projects = [shop];
+        let production = Aggregates::calculate(&projects, &Default::default()).security.production;
+        let page = find_steward(&projects, None, &production, "Jane Doe").unwrap();
+        let unchecked = ProductionRisk {
+            vulnerabilities: None,
+            image_vulnerabilities: 0,
+        };
+        assert_eq!(page.repositories[0].production_risk, Some(unchecked));
+        let without_deploys: Vec<_> = page.without_deploys.iter().map(|e| e.environment).collect();
+        assert_eq!(without_deploys, ["prod", "qa"]);
     }
 
     #[test]
@@ -232,13 +306,13 @@ mod tests {
         let archived = with_manifest(repo("old", true), r#"{ "schema_version": 1, "name": "old", "stewards": ["Gabriele Gustin"] }"#);
         let projects = [written_as_name, written_as_email, archived];
 
-        let page = find_steward(&projects, None, "gabriele.gustin@optionfactory.net").unwrap();
+        let page = find_steward(&projects, None, &[], "gabriele.gustin@optionfactory.net").unwrap();
         assert_eq!(page.steward, "Gabriele Gustin");
         let names: Vec<_> = page.repositories.iter().map(|r| r.name).collect();
         assert_eq!(names, ["api", "svc"]);
         let pending: Vec<_> = page.pending.iter().map(|f| (f.framework, f.repositories.clone())).collect();
         assert_eq!(pending, [("gdpr", vec!["svc"])]);
         assert_eq!(page.without_compliance, ["api"]);
-        assert!(find_steward(&projects, None, "Someone Else").is_none());
+        assert!(find_steward(&projects, None, &[], "Someone Else").is_none());
     }
 }
