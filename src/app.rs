@@ -155,7 +155,14 @@ impl Elaine {
         );
         pb.set_message("Fetching repository list...");
 
-        let (mut repos, mut last_commits) = tokio::try_join!(self.fetch_all_repos(&client, &pb), client.fetch_last_commits())?;
+        let (fetched, deploys) = tokio::join!(
+            async { tokio::try_join!(self.fetch_all_repos(&client, &pb), client.fetch_last_commits()) },
+            crate::deploys::read_latest(&client)
+        );
+        let (mut repos, mut last_commits) = fetched?;
+        if let Err(e) = deploys.and_then(|deploys| self.repositories.save_deploys(&deploys)) {
+            crate::progress::say(&pb, format!("🔥 The deploy tags were not read, the deploys stay those of the last sync: {e:#}"));
+        }
         for repo in &mut repos {
             repo.last_commit = last_commits.remove(&repo.name);
         }
@@ -411,6 +418,9 @@ impl Elaine {
         if let Err(e) = self.check_image_versions(&names).await {
             crate::progress::say(&pb, format!("🔥 The versions of the container images were not checked: {e:#}"));
         }
+        if let Err(e) = self.add_deploys(&names) {
+            crate::progress::say(&pb, format!("🔥 The deploys were not updated: {e:#}"));
+        }
         let latest_path = self.stats.aggregate_scans()?;
         crate::progress::say(&pb, format!("Successfully created aggregated data at {:?}", latest_path));
         pb.finish_and_clear();
@@ -544,6 +554,23 @@ impl Elaine {
         for mut repo in repos {
             crate::image_versions::compare(&mut repo, &published);
             self.stats.save_project_scan(&repo)?;
+        }
+        Ok(())
+    }
+
+    /// Every run: a deploy does not change the repository.
+    fn add_deploys(&self, names: &[String]) -> Result<()> {
+        let mut deploys = self.repositories.load_deploys()?;
+        for name in names {
+            let Ok(data) = fs::read_to_string(self.stats.project_file_path(name)) else {
+                continue;
+            };
+            let mut repo: crate::scanners::RepoStats = serde_json::from_str(&data)?;
+            let latest = deploys.remove(name).unwrap_or_default();
+            if repo.deploys != latest {
+                repo.deploys = latest;
+                self.stats.save_project_scan(&repo)?;
+            }
         }
         Ok(())
     }

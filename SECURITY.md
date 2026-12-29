@@ -28,7 +28,8 @@ names and scanner output are shown to every employee and sent in the alert mails
   description, GitHub URL, dates, flags, the whole manifest (stewards, domains, environments, compliance answers,
   sensitivity), paths of configuration files, container images run and built on, vulnerable and outdated dependencies, pinned
   Ansible collections (without the credentials a git address may carry), the names of the files with a private key or a
-  Terraform secret in clear, so where to look for whoever can also read the repository; `images.json`,
+  Terraform secret in clear, so where to look for whoever can also read the repository, and its latest deploys: the
+  addresses of the servers, the commit on each, when it was deployed and the name of who did; `images.json`,
   the vulnerabilities of each image; `last-push.json`, what the last push brought that the one before it did not have
   (repository and image names, packages, versions, advisories) and when it arrived; `stats/logs/<repo>/<scanner>.log`,
   the raw output of the build tools on the scanning machine. Elaine writes them readable only by its own user (files
@@ -39,7 +40,7 @@ names and scanner output are shown to every employee and sent in the alert mails
   user can read it. The token it obtains lives one hour and stays in memory.
 - **In memory**: the key that signs the sessions, new at every start.
 - **Not held**: source code, what the files with a committed secret hold, the list of dependencies checked against OSV
-  (kept on the scanning machine), any list of users or record of page views. A session is only a signed email and expiry in the browser.
+  (kept on the scanning machine), any list of users (only the names of who deploys, as git has them) or record of page views. A session is only a signed email and expiry in the browser.
 
 ## Who can do what
 
@@ -48,7 +49,7 @@ names and scanner output are shown to every employee and sent in the alert mails
 | Anyone on the internet | reach `/favicon.svg`, `/login`, `/oidc/callback`, `/logout` and `PUT /api/snapshot` | read any page or data: everything else needs the login. Make the server read a push body: the token is checked first, and a refused push is logged |
 | An employee signed in and accepted by `login.allow` | read everything above, for every repository, private ones included, and every scanner log: there are no roles | change anything: the dashboard has no write operation |
 | Whoever holds the push token, the scanning machine | replace everything the dashboard shows and every log; decide what the alert mails say and whether they are sent | read back what the server holds; write outside `data_dir` (log names are checked); push more than 16 MB gzipped or 256 MB unzipped; link a repository outside `https://github.com/<organization>/`; mail more than 200 entries at once; sign in |
-| A repository author | write any manifest, which elaine shows as declared | inject markup in the pages or the mails |
+| A repository author | write any manifest, which elaine shows as declared; push a tag under `deploy/` with any date, name and hosts, which elaine shows as a deploy | inject markup in the pages or the mails |
 | Whoever can write to the manifests repository, or create `elaine-<organization>-manifests` when no such repository exists yet | declare the manifest of every repository that has none of its own | replace the `elaine.yaml` of a repository, which always wins; hide that a manifest is declared centrally: the repository page says so; inject markup: the content is shown as text like any manifest |
 | The reverse proxy | see in clear the session cookies, the push token and all data; it ends TLS | (it is trusted: `serve` speaks plain HTTP, trusts no forwarded header, and builds the login redirect from `public_url`) |
 | The OIDC identity provider | sign in whoever controls an account whose claims satisfy `login.allow` | sign in an account that fails `login.allow`, or fails `iss`, `aud`, `azp`, `exp`, `nbf`, `sub`, or `nonce` checks |

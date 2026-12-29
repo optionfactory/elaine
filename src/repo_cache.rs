@@ -1,3 +1,4 @@
+use crate::deploys::Deploy;
 use crate::github::{GithubClient, GithubRepository};
 use anyhow::{Context, Result};
 use futures::StreamExt;
@@ -9,13 +10,34 @@ use tokio::io::AsyncWriteExt;
 
 pub struct RepositoryStore {
     pub dir: PathBuf,
+    /// The latest deploys of each repository: apart from the metadata, which is written only with a new archive.
+    pub deploys_file: PathBuf,
 }
 
 impl RepositoryStore {
     pub fn new<P: AsRef<Path>>(data_dir: P) -> Result<Self> {
         let dir = data_dir.as_ref().join("repos");
         fs::create_dir_all(&dir)?;
-        Ok(Self { dir })
+        let deploys_file = data_dir.as_ref().join("deploys.json");
+        Ok(Self { dir, deploys_file })
+    }
+
+    /// Written through a renamed temporary file, readable only by the user of elaine.
+    pub fn save_deploys(&self, deploys: &BTreeMap<String, Vec<Deploy>>) -> Result<()> {
+        let mut file = tempfile::Builder::new().tempfile_in(self.deploys_file.parent().unwrap_or(Path::new(".")))?;
+        serde_json::to_writer_pretty(&mut file, deploys)?;
+        file.persist(&self.deploys_file)
+            .with_context(|| format!("Failed to update {:?}", self.deploys_file))?;
+        Ok(())
+    }
+
+    /// By repository name; empty when no sync has read them yet.
+    pub fn load_deploys(&self) -> Result<BTreeMap<String, Vec<Deploy>>> {
+        match fs::read_to_string(&self.deploys_file) {
+            Ok(data) => serde_json::from_str(&data).with_context(|| format!("Failed to parse {:?}", self.deploys_file)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+            Err(e) => Err(e).with_context(|| format!("Failed to read {:?}", self.deploys_file)),
+        }
     }
 
     pub fn tarball_path(&self, repo_name: &str) -> PathBuf {
@@ -123,6 +145,9 @@ impl RepositoryStore {
     pub fn clean_all(&self) -> anyhow::Result<()> {
         if self.dir.exists() {
             std::fs::remove_dir_all(&self.dir)?;
+        }
+        if self.deploys_file.exists() {
+            std::fs::remove_file(&self.deploys_file)?;
         }
         Ok(())
     }

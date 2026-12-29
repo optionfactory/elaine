@@ -13,6 +13,7 @@ pub mod recheck;
 mod rust;
 pub mod secrets;
 
+use crate::deploys::Deploy;
 use crate::github::{GithubRepository, LastCommit};
 use crate::image_versions;
 use crate::sandbox::TarballSandbox;
@@ -158,6 +159,9 @@ pub struct RepoStats {
     /// The files with a secret inside. Missing, so empty, in the scans of earlier releases.
     #[serde(default)]
     pub committed_secrets: Vec<SecretFile>,
+    /// The latest deploys, from the tags `sync` read. Missing, so empty, in the scans of earlier releases.
+    #[serde(default)]
+    pub deploys: Vec<Deploy>,
     /// What each scanner checked against OSV, when the check succeeded; saved apart, never pushed.
     #[serde(skip)]
     pub checked_dependencies: BTreeMap<ScannerKind, Vec<Dependency>>,
@@ -211,6 +215,7 @@ impl RepoStats {
             vulnerabilities: None,
             outdated_dependencies: None,
             committed_secrets: Vec::new(),
+            deploys: Vec::new(),
             checked_dependencies: BTreeMap::new(),
         }
     }

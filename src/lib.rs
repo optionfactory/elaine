@@ -2,6 +2,7 @@ pub mod alert;
 pub mod app;
 pub mod cli;
 pub mod config;
+pub mod deploys;
 pub mod github;
 pub mod image_versions;
 pub mod images;

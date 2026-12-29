@@ -36,7 +36,7 @@ pub enum Commands {
     #[command(about = "Remove cached per-repository scan data, the aggregated stats file and what the last push brought")]
     CleanStats,
 
-    #[command(about = "Remove cached repository metadata and .tar.gz archives")]
+    #[command(about = "Remove cached repository metadata, .tar.gz archives and deploys")]
     CleanRepositories,
 
     #[command(about = "Create a stub elaine.yaml manifest in the current folder if it does not exist")]

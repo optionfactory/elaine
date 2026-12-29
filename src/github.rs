@@ -97,6 +97,23 @@ impl GithubClient {
         Ok(resp.json().await?)
     }
 
+    /// The `data` of the answer. Every query has the organization as its variable `$organization`.
+    pub async fn graphql(&self, query: &str, mut variables: serde_json::Value) -> Result<serde_json::Value> {
+        variables["organization"] = self.organization.as_str().into();
+        let answer = self
+            .client
+            .post("https://api.github.com/graphql")
+            .header(AUTHORIZATION, format!("Bearer {}", self.token))
+            .header(USER_AGENT, "elaine")
+            .json(&serde_json::json!({ "query": query, "variables": variables }))
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        data_of(answer)
+    }
+
     /// By repository name.
     pub async fn fetch_last_commits(&self) -> Result<BTreeMap<String, LastCommit>> {
         const QUERY: &str = "query($organization: String!, $cursor: String) {
@@ -110,18 +127,7 @@ impl GithubClient {
         let mut commits = BTreeMap::new();
         let mut cursor = None;
         loop {
-            let body = self
-                .client
-                .post("https://api.github.com/graphql")
-                .header(AUTHORIZATION, format!("Bearer {}", self.token))
-                .header(USER_AGENT, "elaine")
-                .json(&serde_json::json!({ "query": QUERY, "variables": { "organization": self.organization, "cursor": cursor } }))
-                .send()
-                .await?
-                .error_for_status()?
-                .text()
-                .await?;
-            let page = last_commits_page(&body)?;
+            let page = last_commits_page(self.graphql(QUERY, serde_json::json!({ "cursor": cursor })).await?)?;
             commits.extend(page.commits);
             if page.next_cursor.is_none() {
                 return Ok(commits);
@@ -152,12 +158,15 @@ struct LastCommitsPage {
 }
 
 /// GitHub answers a query it refuses with 200 and `errors`.
-fn last_commits_page(body: &str) -> Result<LastCommitsPage> {
-    let mut body: serde_json::Value = serde_json::from_str(body)?;
-    if let Some(errors) = body.get("errors") {
-        anyhow::bail!("GitHub refused the query of the last commits: {errors}");
+fn data_of(mut answer: serde_json::Value) -> Result<serde_json::Value> {
+    if let Some(errors) = answer.get("errors") {
+        anyhow::bail!("GitHub refused the query: {errors}");
     }
-    let repositories = &mut body["data"]["organization"]["repositories"];
+    Ok(answer["data"].take())
+}
+
+fn last_commits_page(mut data: serde_json::Value) -> Result<LastCommitsPage> {
+    let repositories = &mut data["organization"]["repositories"];
     let next_cursor = match repositories["pageInfo"]["hasNextPage"].as_bool() {
         Some(true) => Some(
             repositories["pageInfo"]["endCursor"]
@@ -270,12 +279,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_page_of_last_commits_leaves_out_the_empty_repositories_and_an_error_is_not_an_empty_page() {
-        let page = last_commits_page(
-            r#"{"data":{"organization":{"repositories":{"pageInfo":{"hasNextPage":true,"endCursor":"abc"},"nodes":[
-                {"name":"acme","defaultBranchRef":{"target":{"oid":"505212","committedDate":"2024-01-02T00:00:00Z"}}},
-                {"name":"empty","defaultBranchRef":null}]}}}}"#,
-        )
+    fn a_page_of_last_commits_leaves_out_the_empty_repositories() {
+        let page = last_commits_page(serde_json::json!({ "organization": { "repositories": {
+            "pageInfo": { "hasNextPage": true, "endCursor": "abc" },
+            "nodes": [
+                { "name": "acme", "defaultBranchRef": { "target": { "oid": "505212", "committedDate": "2024-01-02T00:00:00Z" } } },
+                { "name": "empty", "defaultBranchRef": null },
+            ],
+        }}}))
         .unwrap();
         assert_eq!(page.next_cursor.as_deref(), Some("abc"));
         let commit = LastCommit {
@@ -283,8 +294,12 @@ mod tests {
             committed_at: "2024-01-02T00:00:00Z".into(),
         };
         assert_eq!(page.commits, BTreeMap::from([("acme".to_string(), commit)]));
+    }
 
-        assert!(last_commits_page(r#"{"data":{"organization":null},"errors":[{"message":"Resource not accessible"}]}"#).is_err());
+    #[test]
+    fn a_refused_query_is_an_error_even_when_it_comes_with_data() {
+        let refused = serde_json::json!({ "data": { "organization": null }, "errors": [{ "message": "Resource not accessible" }] });
+        assert!(data_of(refused).is_err());
     }
 
     /// A key made for this test, of no app.
