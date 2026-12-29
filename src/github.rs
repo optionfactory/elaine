@@ -7,7 +7,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
 use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// How long `send` waits before each new try.
+const RETRY_WAITS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(5)];
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct GithubRepository {
@@ -85,33 +88,25 @@ impl GithubClient {
 
     pub async fn fetch_org_repos_page(&self, page: usize) -> Result<Vec<GithubRepository>> {
         let url = format!("https://api.github.com/orgs/{}/repos?per_page=100&page={}&type=all", self.organization, page);
-        let resp = self
+        let request = self
             .client
             .get(&url)
             .header(AUTHORIZATION, format!("Bearer {}", self.token))
             .header(ACCEPT, "application/vnd.github+json")
-            .header(USER_AGENT, "elaine")
-            .send()
-            .await?
-            .error_for_status()?;
-        Ok(resp.json().await?)
+            .header(USER_AGENT, "elaine");
+        Ok(send(request, &RETRY_WAITS).await?.json().await?)
     }
 
     /// The `data` of the answer. Every query has the organization as its variable `$organization`.
     pub async fn graphql(&self, query: &str, mut variables: serde_json::Value) -> Result<serde_json::Value> {
         variables["organization"] = self.organization.as_str().into();
-        let answer = self
+        let request = self
             .client
             .post("https://api.github.com/graphql")
             .header(AUTHORIZATION, format!("Bearer {}", self.token))
             .header(USER_AGENT, "elaine")
-            .json(&serde_json::json!({ "query": query, "variables": variables }))
-            .send()
-            .await?
-            .error_for_status()?
-            .json()
-            .await?;
-        data_of(answer)
+            .json(&serde_json::json!({ "query": query, "variables": variables }));
+        data_of(send(request, &RETRY_WAITS).await?.json().await?)
     }
 
     /// By repository name.
@@ -155,6 +150,18 @@ impl GithubClient {
 struct LastCommitsPage {
     commits: BTreeMap<String, LastCommit>,
     next_cursor: Option<String>,
+}
+
+/// GitHub now and then answers a request it would accept with a 5xx: that one is sent again, after each of `waits`.
+async fn send(request: reqwest::RequestBuilder, waits: &[Duration]) -> Result<reqwest::Response> {
+    for wait in waits {
+        let response = request.try_clone().context("The request cannot be sent twice")?.send().await?;
+        if !response.status().is_server_error() {
+            return Ok(response.error_for_status()?);
+        }
+        tokio::time::sleep(*wait).await;
+    }
+    Ok(request.send().await?.error_for_status()?)
 }
 
 /// GitHub answers a query it refuses with 200 and `errors`.
@@ -294,6 +301,42 @@ mod tests {
             committed_at: "2024-01-02T00:00:00Z".into(),
         };
         assert_eq!(page.commits, BTreeMap::from([("acme".to_string(), commit)]));
+    }
+
+    #[tokio::test]
+    async fn only_a_server_error_is_tried_again() {
+        use axum::http::StatusCode;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        static REQUESTS: AtomicUsize = AtomicUsize::new(0);
+        let app = axum::Router::new()
+            .route(
+                "/fails-once",
+                axum::routing::post(|| async {
+                    match REQUESTS.fetch_add(1, Ordering::SeqCst) {
+                        0 => StatusCode::BAD_GATEWAY,
+                        _ => StatusCode::OK,
+                    }
+                }),
+            )
+            .route(
+                "/refused",
+                axum::routing::post(|| async {
+                    REQUESTS.fetch_add(1, Ordering::SeqCst);
+                    StatusCode::UNAUTHORIZED
+                }),
+            )
+            .route("/down", axum::routing::post(|| async { StatusCode::BAD_GATEWAY }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let post = |path: &str| send(reqwest::Client::new().post(format!("http://{address}{path}")), &[Duration::ZERO; 2]);
+
+        assert!(post("/fails-once").await.is_ok());
+        assert_eq!(REQUESTS.swap(0, Ordering::SeqCst), 2);
+        assert!(post("/refused").await.is_err());
+        assert_eq!(REQUESTS.load(Ordering::SeqCst), 1);
+        assert!(post("/down").await.is_err());
     }
 
     #[test]

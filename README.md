@@ -254,6 +254,8 @@ The three main phases in detail:
 
    It also reads the latest deploys of every repository not archived, from the tags `deploy/[<scope>/]<environment>/<timestamp>` that the callback `optionfactory.services.deploy` of the Ansible collection `optionfactory.services` leaves on the deployed commit ([why tags](docs/decisions/0002-deploys-are-read-from-git-tags.md)). For each scope, environment and host it keeps the latest one: when, by whom, which commit, on which hosts, the options that made it partial (`--tags`, `--skip-tags`, `--start-at-task`), and how many commits it is behind the default branch. The older tags `deploy/<scope>/<environment>/YYYY-MM-DD_HH-MM-SS` are read too, but name no host; any other tag is ignored. They are kept in `data/deploys.json`. When they cannot be read, the sync says so, goes on, and the deploys stay those of the last sync that read them.
 
+   The list of repositories, the last commits and the deploys are asked again, at most twice, when GitHub answers with a server error (5xx).
+
 2. **Scan:** Unpack the cached tarballs to temporary directories across concurrent workers. It scans for specific files, dependencies, and configurations (e.g., Ansible, Docker, legopfa, pinch) in a single pass, then runs per-ecosystem checks: known vulnerabilities via the [OSV](https://osv.dev) API and outdated dependencies via the ecosystem's own tooling.
 
    > *"Well, well, well, `Log4Shell`. You do turn up in the strangest of places."*
