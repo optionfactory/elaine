@@ -1,8 +1,16 @@
 use super::RepoRef;
 use crate::deploys::Deploy;
 use crate::scanners::RepoStats;
-use crate::schema::EnvironmentType;
+use crate::schema::{CertManagement, EnvironmentManifest, EnvironmentType, ExposureType};
 use serde::Serialize;
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Environments {
+    /// The latest deploys, the most recent first.
+    pub deploys: Vec<DeployRow>,
+    /// One row per declared domain, sorted by domain.
+    pub domains: Vec<DomainRow>,
+}
 
 /// A latest deploy, with what the manifest of its repository says of the environment.
 #[derive(Debug, Clone, Serialize)]
@@ -16,8 +24,48 @@ pub struct DeployRow {
     pub undeclared: bool,
 }
 
-/// The most recent first.
-pub(super) fn latest_deploys(live: &[&RepoStats]) -> Vec<DeployRow> {
+#[derive(Debug, Clone, Serialize)]
+pub struct DomainRow {
+    pub domain: String,
+    pub repo: String,
+    pub html_url: String,
+    #[serde(rename = "type")]
+    pub environment_type: Option<EnvironmentType>,
+    pub ingress: Option<ExposureType>,
+    pub certificates: Option<CertManagement>,
+}
+
+impl Environments {
+    pub(super) fn calculate(live: &[&RepoStats]) -> Self {
+        let mut domains: Vec<DomainRow> = live
+            .iter()
+            .flat_map(|p| {
+                let envs: &[EnvironmentManifest] = p.manifest.as_ref().and_then(|m| m.environments.as_deref()).unwrap_or_default();
+                envs.iter()
+                    .filter(|e| e.domains.as_ref().is_some_and(|d| !d.is_empty()))
+                    .flat_map(|e| {
+                        e.domains.iter().flatten().map(move |domain| DomainRow {
+                            domain: domain.clone(),
+                            repo: p.name.clone(),
+                            html_url: p.html_url.clone(),
+                            environment_type: Some(e.environment_type),
+                            ingress: e.ingress,
+                            certificates: e.certificates,
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        domains.sort_by(|a, b| a.domain.cmp(&b.domain));
+
+        Self {
+            deploys: latest_deploys(live),
+            domains,
+        }
+    }
+}
+
+fn latest_deploys(live: &[&RepoStats]) -> Vec<DeployRow> {
     let mut rows: Vec<DeployRow> = live
         .iter()
         .flat_map(|p| p.deploys.iter().map(move |deploy| (p, deploy)))

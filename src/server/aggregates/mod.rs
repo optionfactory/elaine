@@ -1,16 +1,16 @@
 mod attention;
-mod deploys;
+mod environments;
 mod governance;
-mod inventory;
 mod security;
+mod updates;
 
 pub use attention::Attention;
-pub use deploys::DeployRow;
+pub use environments::Environments;
 pub(crate) use governance::FRAMEWORKS;
 pub use governance::Governance;
-pub use inventory::Inventory;
 pub(crate) use security::Exposure;
 pub use security::Security;
+pub use updates::Updates;
 
 use crate::images::ImageScan;
 use crate::scanners::RepoStats;
@@ -18,7 +18,7 @@ use crate::schema::{LifecycleType, ProjectType, ServiceTier};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-/// Aggregated views for the analytics pages (governance, security, inventory, deploys).
+/// Aggregated views for the analytics pages (environments, security, updates, governance).
 ///
 /// Everything here is a pure function of the scan data, so it is precalculated
 /// once whenever the stats cache is (re)loaded and served as-is by
@@ -27,20 +27,20 @@ use std::collections::BTreeMap;
 /// lives elsewhere: request-time handlers or the frontend.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Aggregates {
-    pub governance: Governance,
+    pub environments: Environments,
     pub security: Security,
-    pub inventory: Inventory,
-    pub deploys: Vec<DeployRow>,
+    pub updates: Updates,
+    pub governance: Governance,
 }
 
 impl Aggregates {
     pub fn calculate(projects: &[RepoStats], images: &BTreeMap<String, ImageScan>) -> Self {
         let live: Vec<&RepoStats> = projects.iter().filter(|p| !p.archived).collect();
         Self {
-            governance: Governance::calculate(&live),
+            environments: Environments::calculate(&live),
             security: Security::calculate(&live, images),
-            inventory: Inventory::calculate(&live),
-            deploys: deploys::latest_deploys(&live),
+            updates: Updates::calculate(&live),
+            governance: Governance::calculate(&live),
         }
     }
 }

@@ -1,11 +1,10 @@
 use super::{RepoRef, manifest_meta, tier_weight};
-use crate::image_versions;
 use crate::images::{ImageScan, ImageSummary, ImageVulnerability};
 use crate::scanners::secrets::SecretFile;
-use crate::scanners::{CheckStatus, OutdatedDependency, RepoStats, ScannerKind};
+use crate::scanners::{CheckStatus, RepoStats, ScannerKind};
 use crate::schema::{ElaineManifest, ExposureType, LifecycleType, ProjectType, ServiceTier};
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Security {
@@ -15,14 +14,6 @@ pub struct Security {
     pub secrets: Vec<SecretsRow>,
     /// Live repositories with known vulnerabilities, sorted by those in what they ship.
     pub vulns: Vec<VulnsRow>,
-    /// The images with a newer version that live repositories run or build on, sorted by affected repositories.
-    pub outdated_images: Vec<OutdatedImageRow>,
-    /// The same for the pinned Ansible collections.
-    pub outdated_collections: Vec<OutdatedCollectionRow>,
-    /// Live repositories with outdated libraries (neither images nor collections), sorted by count.
-    pub outdated: Vec<OutdatedRow>,
-    /// Outdated libraries aggregated across the organization, sorted by affected repositories.
-    pub artifacts: Vec<ArtifactRow>,
     /// The container images live repositories run, the most serious first; apart from `vulns`, which are the
     /// dependencies' own.
     pub images: Vec<ImageRow>,
@@ -70,49 +61,6 @@ pub struct VulnsRow {
     pub project_type: Option<ProjectType>,
     pub tier: Option<ServiceTier>,
     pub lifecycle: Option<LifecycleType>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct OutdatedImageRow {
-    pub image: String,
-    pub current: String,
-    pub patch: Option<String>,
-    /// The newest of the same major version, when `patch` is not that one already.
-    pub minor: Option<String>,
-    pub major: Option<String>,
-    pub successors: Vec<String>,
-    /// Only the base of Dockerfiles: no repository runs it as it is.
-    pub base_only: bool,
-    pub repos: Vec<RepoRef>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct OutdatedCollectionRow {
-    pub collection: String,
-    pub current: String,
-    pub latest: String,
-    pub repos: Vec<RepoRef>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct OutdatedRow {
-    pub name: String,
-    pub html_url: String,
-    pub outdated: usize,
-    pub manifest: bool,
-    #[serde(rename = "type")]
-    pub project_type: Option<ProjectType>,
-    pub tier: Option<ServiceTier>,
-    pub lifecycle: Option<LifecycleType>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct ArtifactRow {
-    pub artifact: String,
-    /// Which stack it is a library of.
-    pub scanner: Option<ScannerKind>,
-    pub repos: usize,
-    pub latest: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -337,93 +285,6 @@ impl Security {
             .collect();
         secrets.sort_by(|a, b| b.tier.map(tier_weight).cmp(&a.tier.map(tier_weight)).then_with(|| a.name.cmp(&b.name)));
 
-        /// By name and version in use, who uses it.
-        type Users<'a> = BTreeMap<(&'a str, &'a str), Vec<(&'a RepoStats, &'a OutdatedDependency)>>;
-        fn users<'a>(live: &[&'a RepoStats], of_kind: fn(&OutdatedDependency) -> bool) -> Users<'a> {
-            let mut users = Users::new();
-            for p in live {
-                for dep in p.outdated_dependencies.iter().flatten().filter(|dep| of_kind(dep)) {
-                    users.entry((&dep.artifact, &dep.current)).or_default().push((p, dep));
-                }
-            }
-            users
-        }
-        /// Once each: a repository can use the same version in several places.
-        fn repositories(used: &[(&RepoStats, &OutdatedDependency)]) -> Vec<RepoRef> {
-            let by_name: BTreeMap<&str, &RepoStats> = used.iter().map(|(p, _)| (p.name.as_str(), *p)).collect();
-            by_name.into_values().map(RepoRef::of).collect()
-        }
-        let mut outdated_images: Vec<OutdatedImageRow> = users(live, OutdatedDependency::is_image)
-            .into_iter()
-            .map(|((image, current), used)| {
-                let newer = used[0].1;
-                OutdatedImageRow {
-                    image: image.to_string(),
-                    current: current.to_string(),
-                    patch: newer.patch.clone(),
-                    minor: (newer.latest != newer.current && newer.patch.as_ref() != Some(&newer.latest)).then(|| newer.latest.clone()),
-                    major: newer.major.clone(),
-                    successors: newer.successors.clone(),
-                    base_only: used.iter().all(|(_, dep)| dep.kind == image_versions::BASE),
-                    repos: repositories(&used),
-                }
-            })
-            .collect();
-        outdated_images.sort_by_key(|row| std::cmp::Reverse(row.repos.len()));
-        let mut outdated_collections: Vec<OutdatedCollectionRow> = users(live, OutdatedDependency::is_collection)
-            .into_iter()
-            .map(|((collection, current), used)| OutdatedCollectionRow {
-                collection: collection.to_string(),
-                current: current.to_string(),
-                latest: used[0].1.latest.clone(),
-                repos: repositories(&used),
-            })
-            .collect();
-        outdated_collections.sort_by_key(|row| std::cmp::Reverse(row.repos.len()));
-
-        let is_library = |dep: &&OutdatedDependency| !dep.is_image() && !dep.is_collection();
-        let mut outdated: Vec<OutdatedRow> = live
-            .iter()
-            .filter_map(|p| {
-                let count = p.outdated_dependencies.iter().flatten().filter(is_library).count();
-                let (project_type, tier, lifecycle) = manifest_meta(p);
-                (count > 0).then(|| OutdatedRow {
-                    name: p.name.clone(),
-                    html_url: p.html_url.clone(),
-                    outdated: count,
-                    manifest: p.manifest.is_some(),
-                    project_type,
-                    tier,
-                    lifecycle,
-                })
-            })
-            .collect();
-        outdated.sort_by_key(|r| std::cmp::Reverse(r.outdated));
-
-        #[derive(Default)]
-        struct Stale {
-            repos: BTreeSet<String>,
-            latest: BTreeSet<String>,
-        }
-        let mut stale: BTreeMap<(String, Option<ScannerKind>), Stale> = BTreeMap::new();
-        for p in live {
-            for dep in p.outdated_dependencies.iter().flatten().filter(is_library) {
-                let library = stale.entry((dep.artifact.clone(), dep.scanner)).or_default();
-                library.repos.insert(p.name.clone());
-                library.latest.insert(dep.latest.clone());
-            }
-        }
-        let mut artifacts: Vec<ArtifactRow> = stale
-            .into_iter()
-            .map(|((artifact, scanner), library)| ArtifactRow {
-                artifact,
-                scanner,
-                repos: library.repos.len(),
-                latest: library.latest.into_iter().collect::<Vec<_>>().join(", "),
-            })
-            .collect();
-        artifacts.sort_by(|a, b| b.repos.cmp(&a.repos).then_with(|| a.artifact.cmp(&b.artifact)));
-
         let mut runners: BTreeMap<&str, Vec<RepoRef>> = BTreeMap::new();
         for p in live {
             for image in p.containers.iter().flatten() {
@@ -459,10 +320,6 @@ impl Security {
             failures,
             secrets,
             vulns,
-            outdated_images,
-            outdated_collections,
-            outdated,
-            artifacts,
             images: image_rows,
             risk,
         }
@@ -553,17 +410,6 @@ mod tests {
     use crate::server::aggregates::Aggregates;
     use crate::server::aggregates::testutil::{repo, with_manifest};
 
-    fn dep(artifact: &str, current: &str, latest: &str) -> crate::scanners::OutdatedDependency {
-        crate::scanners::OutdatedDependency {
-            project: String::new(),
-            kind: String::new(),
-            artifact: artifact.into(),
-            current: current.into(),
-            latest: latest.into(),
-            ..Default::default()
-        }
-    }
-
     #[test]
     fn exposure_picks_most_permissive_ingress() {
         let exposed = with_manifest(
@@ -647,52 +493,5 @@ mod tests {
         assert_eq!(ranked, [("shop", 1), ("tooling", 0)]);
         let cell_vulns: usize = agg.security.risk.rows.iter().flat_map(|r| &r.cells).map(|c| c.vulns).sum();
         assert_eq!(cell_vulns, 1);
-    }
-
-    #[test]
-    fn images_collections_and_libraries_are_listed_apart() {
-        let image = |kind: &str| OutdatedDependency {
-            kind: kind.into(),
-            patch: Some("7.0.50".into()),
-            major: Some("9.0.9".into()),
-            ..dep("mongo", "7.0.5", "7.0.50")
-        };
-        let of = |scanner, dependency| OutdatedDependency {
-            scanner: Some(scanner),
-            ..dependency
-        };
-        let mut a = repo("a", false);
-        a.outdated_dependencies = Some(vec![
-            image(image_versions::RUN),
-            image(image_versions::BASE),
-            of(ScannerKind::Ansible, dep("community.docker", "5.3.0", "5.4.0")),
-            of(ScannerKind::Npm, dep("uuid", "1.0", "2.0")),
-        ]);
-        let mut b = repo("b", false);
-        b.outdated_dependencies = Some(vec![image(image_versions::RUN), of(ScannerKind::Rust, dep("uuid", "1.0", "1.1"))]);
-        let security = Aggregates::calculate(&[a, b], &Default::default()).security;
-        let [mongo] = &security.outdated_images[..] else { panic!("one image") };
-        assert_eq!(
-            (mongo.patch.as_deref(), mongo.minor.as_deref(), mongo.major.as_deref()),
-            (Some("7.0.50"), None, Some("9.0.9"))
-        );
-        assert_eq!((mongo.repos.len(), mongo.base_only), (2, false));
-        assert_eq!(security.outdated_collections[0].collection, "community.docker");
-        let libraries: Vec<_> = security.artifacts.iter().map(|r| (r.artifact.as_str(), r.latest.as_str())).collect();
-        assert_eq!(libraries.len(), 2);
-        assert!(libraries.contains(&("uuid", "1.1")) && libraries.contains(&("uuid", "2.0")));
-        assert_eq!(security.outdated.iter().map(|r| r.outdated).collect::<Vec<_>>(), [1, 1]);
-    }
-
-    #[test]
-    fn artifacts_aggregate_repos_and_latest_versions() {
-        let mut a = repo("a", false);
-        a.outdated_dependencies = Some(vec![dep("lib:x", "1.0", "2.0"), dep("lib:y", "1.0", "2.0")]);
-        let mut b = repo("b", false);
-        b.outdated_dependencies = Some(vec![dep("lib:x", "1.0", "2.0"), dep("lib:x", "1.0", "3.0")]);
-        let agg = Aggregates::calculate(&[a, b], &Default::default());
-        let x = agg.security.artifacts.iter().find(|r| r.artifact == "lib:x").unwrap();
-        assert_eq!(x.repos, 2);
-        assert_eq!(x.latest, "2.0, 3.0");
     }
 }

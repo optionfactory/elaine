@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use super::{AppState, CacheData, FrontendAssets};
 use crate::images::{ImageScan, ImageSummary, ImageVulnerability};
-use crate::scanners::RepoStats;
+use crate::scanners::{RepoStats, ScannerKind};
 use crate::stats::StatsStore;
 
 #[derive(Deserialize)]
@@ -38,7 +38,7 @@ pub async fn api_stats_handler(State(state): State<Arc<AppState>>) -> impl IntoR
     Json(cache.stats.clone()).into_response()
 }
 
-/// Precalculated analytics for the governance/security/inventory/deploys pages.
+/// Precalculated analytics for the environments/security/updates/governance pages.
 /// Computed once per stats cache refresh (see Aggregates::calculate), not per request.
 pub async fn api_aggregates_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let cache = state.cache.read().await;
@@ -474,6 +474,17 @@ fn matches_filters(p: &RepoStats, filters: &[&str]) -> bool {
         return false;
     }
 
+    for (filter, toolchain) in [
+        ("toolchain-maven", ScannerKind::Maven),
+        ("toolchain-npm", ScannerKind::Npm),
+        ("toolchain-rust", ScannerKind::Rust),
+        ("toolchain-go", ScannerKind::Go),
+    ] {
+        if filters.contains(&filter) && !p.health.contains_key(&toolchain) {
+            return false;
+        }
+    }
+
     let compliant = p
         .manifest
         .as_ref()
@@ -510,6 +521,14 @@ mod tests {
             r.manifest = Some(serde_json::from_str(json).unwrap());
         }
         r
+    }
+
+    #[test]
+    fn toolchain_filters_match_the_scanners_that_ran() {
+        let mut maven = repo(None);
+        maven.health.insert(ScannerKind::Maven, BTreeMap::new());
+        assert!(matches_filters(&maven, &["toolchain-maven"]));
+        assert!(!matches_filters(&maven, &["toolchain-npm"]));
     }
 
     #[test]

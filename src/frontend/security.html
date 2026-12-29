@@ -29,10 +29,10 @@
         <nav aria-label="Pages">
             <a href="attention.html">Attention</a>
             <a href="index.html">Repositories</a>
-            <a href="governance.html">Governance</a>
+            <a href="environments.html">Environments</a>
             <a href="security.html" aria-current="page">Security</a>
-            <a href="inventory.html">Inventory</a>
-            <a href="deploys.html">Deploys</a>
+            <a href="updates.html">Updates</a>
+            <a href="governance.html">Governance</a>
         </nav>
         <nav aria-label="Sections">
             <a href="#risk">Risk matrix</a>
@@ -40,9 +40,6 @@
             <a href="#secrets">Secrets</a>
             <a href="#vulns">Vulnerabilities</a>
             <a href="#images">Container images</a>
-            <a href="#outdated-images">Outdated images</a>
-            <a href="#outdated-collections">Outdated collections</a>
-            <a href="#outdated">Outdated libraries</a>
         </nav>
     </header>
 
@@ -150,60 +147,6 @@
         </images-grid>
     </section>
 
-    <section id="outdated-images">
-        <section-title>
-            <h2>Outdated images</h2>
-            <p>
-                Images with a newer version, the most used first. A patch only brings fixes, so take it first; a minor
-                version is worth a test, a major one is an upgrade to plan. Renamed are the images of the same publisher
-                with higher numbers in the name.
-            </p>
-        </section-title>
-
-        <outdated-images-grid>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-        </outdated-images-grid>
-    </section>
-
-    <section id="outdated-collections">
-        <section-title>
-            <h2>Outdated Ansible collections</h2>
-            <p>The collections pinned to a version that is not the latest, the most used first.</p>
-        </section-title>
-
-        <outdated-collections-grid>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-        </outdated-collections-grid>
-    </section>
-
-    <section id="outdated">
-        <section-title>
-            <h2>Outdated libraries</h2>
-            <p>Live repositories by number of outdated Maven, npm, Rust and Go libraries.</p>
-        </section-title>
-
-        <outdated-grid>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-        </outdated-grid>
-
-        <section-title>
-            <h2>Libraries stale across the organization</h2>
-            <p>
-                The same library across all live repositories, by how many it lags in: the top rows are worth a
-                coordinated upgrade. Several versions under Latest mean the repositories are pinned to different majors.
-            </p>
-        </section-title>
-
-        <artifacts-grid>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-        </artifacts-grid>
-    </section>
     </main>
 
     <template id="headline-template">{{ self }}</template>
@@ -411,114 +354,17 @@
         </image-details>
     </template>
 
-    <template id="outdated-images-template">
-        <p class="nothing" data-tpl-if="self.length == 0">No image has a newer version.</p>
-        <scroll-box data-tpl-if="self.length > 0">
-            <table class="listing stacks">
-                <thead>
-                    <tr>
-                        <th scope="col">Image</th>
-                        <th scope="col" title="Same first two numbers: fixes only, the update to take first">Patch</th>
-                        <th scope="col" title="Same major version">Minor</th>
-                        <th scope="col" title="A new major version, of the image or of something else in its tag: an upgrade to plan">Major</th>
-                        <th scope="col" title="Images of the same publisher with higher numbers in the name">Renamed</th>
-                        <th scope="col">Used by</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr data-tpl-each="self" data-tpl-var="i">
-                        <td class="package"><span class="code strong">{{ i.image }}:{{ i.current }}</span><small data-tpl-if="i.base_only">base of a Dockerfile</small></td>
-                        <td class="code fixed">{{ i.patch }}<span class="cell-label" data-tpl-if="i.patch">patch</span></td>
-                        <td class="code fixed">{{ i.minor }}<span class="cell-label" data-tpl-if="i.minor">minor</span></td>
-                        <td class="code">{{ i.major }}<span class="cell-label" data-tpl-if="i.major">major</span></td>
-                        <td class="code">{{ i.successors }}</td>
-                        <td>
-                        <repository-links>
-                            <span class="runner" data-tpl-each="i.repos" data-tpl-var="r"><a class="name" data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></span>
-                        </repository-links>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </scroll-box>
-    </template>
-
-    <template id="outdated-collections-template">
-        <p class="nothing" data-tpl-if="self.length == 0">Every pinned collection is at its latest version.</p>
-        <table class="listing stacks" data-tpl-if="self.length > 0">
-            <thead>
-                <tr>
-                    <th scope="col">Collection</th>
-                    <th scope="col">Pinned</th>
-                    <th scope="col">Latest</th>
-                    <th scope="col">Used by</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr data-tpl-each="self" data-tpl-var="c">
-                    <td class="code strong">{{ c.collection }}</td>
-                    <td class="code">{{ c.current }}<span class="cell-label">pinned</span></td>
-                    <td class="code fixed">{{ c.latest }}<span class="cell-label">latest</span></td>
-                    <td>
-                        <repository-links>
-                            <span class="runner" data-tpl-each="c.repos" data-tpl-var="r"><a class="name" data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></span>
-                        </repository-links>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
-    </template>
-
-    <template id="outdated-template">
-        <table class="listing stacks">
-            <thead>
-                <tr>
-                    <th scope="col">Repository</th>
-                    <th scope="col" class="number">Outdated</th>
-                    <th scope="col">Type</th>
-                    <th scope="col">Tier</th>
-                    <th scope="col">Lifecycle</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr data-tpl-each="self" data-tpl-var="r">
-                    <td class="repository"><a class="name" data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></td>
-                    <td class="number"><span class="figure">{{ r.outdated }}</span><span class="cell-label">outdated</span></td>
-                    <td colspan="3" data-tpl-if="!r.manifest"><exception-pill class="attention">No manifest</exception-pill></td>
-                    <td data-tpl-if="r.manifest">{{ r.type ?? 'unspecified' }}</td>
-                    <td data-tpl-if="r.manifest">{{ r.tier_text }}</td>
-                    <td data-tpl-if="r.manifest">{{ r.lifecycle ?? 'unspecified' }}</td>
-                </tr>
-            </tbody>
-        </table>
-    </template>
-
-    <template id="artifacts-template">
-        <table class="listing stacks">
-            <thead>
-                <tr>
-                    <th scope="col">Library</th>
-                    <th scope="col">Type</th>
-                    <th scope="col" class="number">Repositories</th>
-                    <th scope="col">Latest</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr data-tpl-each="self" data-tpl-var="a">
-                    <td class="code strong">{{ a.artifact }}</td>
-                    <td>{{ a.type }}</td>
-                    <td class="number"><span class="figure">{{ a.repos }}</span><span class="cell-label">repositories</span></td>
-                    <td class="code fixed">{{ a.latest }}</td>
-                </tr>
-            </tbody>
-        </table>
-    </template>
-
     <script type="module">
         import { Templates, registry } from "ftl";
-        import { authenticate, Dialog, setupNavSpy, showFirstRows, repositoryHref, SECRET_KINDS, LIBRARY_TYPES } from "/elaine.js";
+        import { authenticate, Dialog, setupNavSpy, showFirstRows, repositoryHref, SECRET_KINDS } from "/elaine.js";
 
         registry.defineModule('elaine', { repositoryHref });
+
+        // where the outdated versions were until 2.2
+        const MOVED = { '#outdated-images': '#images', '#outdated-collections': '#collections', '#outdated': '#libraries' };
+        if (MOVED[location.hash]) {
+            location.replace(`updates.html${MOVED[location.hash]}`);
+        }
 
         const { http } = await authenticate();
 
@@ -583,15 +429,6 @@
         Templates.fromSelector('#vulns-template').withOverlay(withTierText(s.vulns)).renderToSelector('vulns-grid');
         showFirstRows('vulns-grid');
         Templates.fromSelector('#images-template').withOverlay(s.images).renderToSelector('images-grid');
-        const shortNames = names => names.map(name => name.split('/').pop());
-        Templates.fromSelector('#outdated-images-template').withOverlay(s.outdated_images.map(i => ({ ...i, successors: shortNames(i.successors).join(', ') }))).renderToSelector('outdated-images-grid');
-        showFirstRows('outdated-images-grid');
-        Templates.fromSelector('#outdated-collections-template').withOverlay(s.outdated_collections).renderToSelector('outdated-collections-grid');
-        showFirstRows('outdated-collections-grid');
-        Templates.fromSelector('#outdated-template').withOverlay(withTierText(s.outdated)).renderToSelector('outdated-grid');
-        showFirstRows('outdated-grid');
-        Templates.fromSelector('#artifacts-template').withOverlay(s.artifacts.map(a => ({ ...a, type: LIBRARY_TYPES[a.scanner] ?? a.scanner ?? 'unknown' }))).renderToSelector('artifacts-grid');
-        showFirstRows('artifacts-grid');
 
         const matrix = {
             exposures: s.risk.exposures.map(exposureOf),

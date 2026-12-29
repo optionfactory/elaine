@@ -29,15 +29,15 @@
         <nav aria-label="Pages">
             <a href="attention.html">Attention</a>
             <a href="index.html">Repositories</a>
-            <a href="governance.html" aria-current="page">Governance</a>
+            <a href="environments.html">Environments</a>
             <a href="security.html">Security</a>
-            <a href="inventory.html">Inventory</a>
-            <a href="deploys.html">Deploys</a>
+            <a href="updates.html">Updates</a>
+            <a href="governance.html" aria-current="page">Governance</a>
         </nav>
         <nav aria-label="Sections">
             <a href="#coverage">Coverage</a>
-            <a href="#stewards">Stewards</a>
             <a href="#staleness">Staleness</a>
+            <a href="#stewards">Stewards</a>
         </nav>
     </header>
 
@@ -62,36 +62,6 @@
             <skeleton-row></skeleton-row>
         </compliance-grid>
         <coverage-repos hidden></coverage-repos>
-    </section>
-
-    <section id="stewards">
-        <section-title>
-            <h2>Stewardship recap</h2>
-            <p>
-                Live repositories by steward, the most active projects first. A repository with several stewards counts
-                under each of them; one that declares no steward is not listed, since nobody looks after it.
-            </p>
-        </section-title>
-
-        <stewards-recap-grid>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-        </stewards-recap-grid>
-
-        <section-title>
-            <h2>Stewards written as an email</h2>
-            <p>
-                Counted above under the name the email spells, <code>first.last@domain</code> as First Last; a manifest
-                that writes the name is easier to read and to search.
-            </p>
-        </section-title>
-
-        <steward-emails-grid>
-            <skeleton-row></skeleton-row>
-            <skeleton-row></skeleton-row>
-        </steward-emails-grid>
     </section>
 
     <section id="staleness">
@@ -124,6 +94,55 @@
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
         </end-of-life-grid>
+    </section>
+
+    <section id="stewards">
+        <section-title>
+            <h2>Stewardship recap</h2>
+            <p>
+                Live repositories by steward, the most active projects first. A repository with several stewards counts
+                under each of them; one that declares no steward is not listed, since nobody looks after it.
+            </p>
+        </section-title>
+
+        <stewards-recap-grid>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+        </stewards-recap-grid>
+
+        <section-title>
+            <h2>Stewards written as an email</h2>
+            <p>
+                Counted above under the name the email spells, <code>first.last@domain</code> as First Last; a manifest
+                that writes the name is easier to read and to search.
+            </p>
+        </section-title>
+
+        <steward-emails-grid>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+        </steward-emails-grid>
+
+        <section-title>
+            <h2>Repositories by steward</h2>
+            <p>One row per stewardship assignment across the live repositories, by steward.</p>
+        </section-title>
+
+        <filter-bar>
+            <form id="steward-filter-form" role="search">
+                <input type="search" id="steward-filter" name="search" aria-label="Filter by steward or repository" placeholder="Filter by steward or repository name" autocomplete="off">
+            </form>
+        </filter-bar>
+
+        <assignments-grid>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+        </assignments-grid>
     </section>
     </main>
 
@@ -270,6 +289,30 @@
         </table>
     </template>
 
+    <template id="assignments-template">
+        <p class="nothing">{{ empty_message }}</p>
+        <table class="listing stacks" data-tpl-if="projects.length > 0">
+            <thead>
+                <tr>
+                    <th scope="col">Steward</th>
+                    <th scope="col">Repository</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Tier</th>
+                    <th scope="col">Lifecycle</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr data-tpl-each="projects" data-tpl-var="row" data-tpl-attr-append="row.attrs">
+                    <td><a data-tpl-href="#elaine:stewardHref(row.steward)">{{ row.steward }}</a></td>
+                    <td class="repository"><a class="name" data-tpl-href="#elaine:repositoryHref(row.name)">{{ row.name }}</a><a class="github" data-tpl-href="row.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></td>
+                    <td>{{ row.type ?? 'unspecified' }}</td>
+                    <td>{{ row.tier_text }}</td>
+                    <td>{{ row.lifecycle ?? 'unspecified' }}</td>
+                </tr>
+            </tbody>
+        </table>
+    </template>
+
     <script type="module">
         import { Templates, registry } from "ftl";
         import { authenticate, setupNavSpy, repositoryHref, stewardHref, relativeTime, exactTime } from "/elaine.js";
@@ -335,6 +378,37 @@
 
         Templates.fromSelector('#stewards-recap-template').withOverlay(g.stewards_recap).renderToSelector('stewards-recap-grid');
         Templates.fromSelector('#steward-emails-template').withOverlay(g.steward_emails).renderToSelector('steward-emails-grid');
+        const assignments = g.assignments.map(a => ({
+            ...a,
+            tier_text: a.tier ? tierText(a.tier) : 'unspecified',
+            attrs: [['data-steward', a.steward.toLowerCase()], ['data-name', a.name.toLowerCase()]],
+        }));
+        const emptyMessage = () => assignments.length === 0
+            ? 'No repository declares stewards in its manifest.'
+            : 'No repository matches the current filter.';
+        Templates.fromSelector('#assignments-template')
+            .withOverlay({ projects: assignments, empty_message: emptyMessage() })
+            .renderToSelector('assignments-grid');
+        const grid = document.querySelector('assignments-grid');
+        const emptyNote = grid.querySelector('p.nothing');
+        emptyNote.hidden = assignments.length > 0;
+        const filterStewardRepos = filter => {
+            const q = filter.trim().toLowerCase();
+            let visible = 0;
+            for (const tr of grid.querySelectorAll('tbody tr')) {
+                const match = !q || tr.dataset.steward.includes(q) || tr.dataset.name.includes(q);
+                tr.hidden = !match;
+                if (match) visible++;
+            }
+            const table = grid.querySelector('table');
+            if (!table) return;
+            table.hidden = visible === 0;
+            emptyNote.hidden = visible > 0;
+            emptyNote.textContent = emptyMessage();
+        };
+        document.querySelector('#steward-filter-form').addEventListener('submit', e => e.preventDefault());
+        document.querySelector('#steward-filter').addEventListener('input', e => filterStewardRepos(e.target.value));
+
         Templates.fromSelector('#end-of-life-template').withOverlay(g.end_of_life_unarchived).renderToSelector('end-of-life-grid');
 
         /// Six months without a commit is worth a look, a year on an active repository first; an end-of-life or unmaintained

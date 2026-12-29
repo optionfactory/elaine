@@ -28,10 +28,10 @@
         <nav aria-label="Pages">
             <a href="attention.html">Attention</a>
             <a href="index.html" aria-current="page">Repositories</a>
-            <a href="governance.html">Governance</a>
+            <a href="environments.html">Environments</a>
             <a href="security.html">Security</a>
-            <a href="inventory.html">Inventory</a>
-            <a href="deploys.html">Deploys</a>
+            <a href="updates.html">Updates</a>
+            <a href="governance.html">Governance</a>
         </nav>
     </header>
 
@@ -177,6 +177,22 @@
                         <button type="button" data-value="any" data-default aria-pressed="false"><svg aria-hidden="true"><use href="icons.svg#icon-any"></use></svg><span>Any</span><svg class="check" aria-hidden="true"><use href="icons.svg#icon-check"></use></svg></button>
                         <button type="button" data-value="public" aria-pressed="false"><svg aria-hidden="true"><use href="icons.svg#icon-public"></use></svg><span>Public</span><svg class="check" aria-hidden="true"><use href="icons.svg#icon-check"></use></svg></button>
                         <button type="button" data-value="private" aria-pressed="false"><svg aria-hidden="true"><use href="icons.svg#icon-private"></use></svg><span>Private</span><svg class="check" aria-hidden="true"><use href="icons.svg#icon-check"></use></svg></button>
+                    </filter-segments>
+                </filter-options>
+            </filter-group>
+
+            <filter-group data-param="toolchain">
+                <span class="group-label" id="filter-toolchain">Toolchain</span>
+                <button type="button" class="group-toggle" aria-expanded="false" aria-controls="filter-toolchain-options">
+                    <span>Toolchain</span><span class="group-value">Any</span><svg aria-hidden="true"><use href="icons.svg#icon-chevron"></use></svg>
+                </button>
+                <filter-options id="filter-toolchain-options" role="group" aria-labelledby="filter-toolchain">
+                    <filter-segments>
+                        <button type="button" data-value="any" data-default aria-pressed="false"><svg aria-hidden="true"><use href="icons.svg#icon-any"></use></svg><span>Any</span><svg class="check" aria-hidden="true"><use href="icons.svg#icon-check"></use></svg></button>
+                        <button type="button" data-value="toolchain-maven" aria-pressed="false"><svg aria-hidden="true"><use href="icons.svg#icon-toolchain"></use></svg><span>Maven</span><svg class="check" aria-hidden="true"><use href="icons.svg#icon-check"></use></svg></button>
+                        <button type="button" data-value="toolchain-npm" aria-pressed="false"><svg aria-hidden="true"><use href="icons.svg#icon-toolchain"></use></svg><span>npm</span><svg class="check" aria-hidden="true"><use href="icons.svg#icon-check"></use></svg></button>
+                        <button type="button" data-value="toolchain-rust" aria-pressed="false"><svg aria-hidden="true"><use href="icons.svg#icon-toolchain"></use></svg><span>Rust</span><svg class="check" aria-hidden="true"><use href="icons.svg#icon-check"></use></svg></button>
+                        <button type="button" data-value="toolchain-go" aria-pressed="false"><svg aria-hidden="true"><use href="icons.svg#icon-toolchain"></use></svg><span>Go</span><svg class="check" aria-hidden="true"><use href="icons.svg#icon-check"></use></svg></button>
                     </filter-segments>
                 </filter-options>
             </filter-group>

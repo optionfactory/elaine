@@ -1,7 +1,8 @@
-use super::{RepoRef, StewardNames, pct};
+use super::{RepoRef, StewardNames, manifest_meta, pct, tier_weight};
 use crate::scanners::RepoStats;
 use crate::schema::{
-    AdsResponsibility, AiActClass, ComplianceManifest, CraClass, DataResidency, DoraCriticality, GdprRole, LifecycleType, Nis2Category, ServiceTier,
+    AdsResponsibility, AiActClass, ComplianceManifest, CraClass, DataResidency, DoraCriticality, GdprRole, LifecycleType, Nis2Category, ProjectType,
+    ServiceTier,
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -18,6 +19,8 @@ pub struct Governance {
     pub unclassified_forks: usize,
     /// Stewardship recap, sorted by active project count then steward name.
     pub stewards_recap: Vec<StewardRecap>,
+    /// One row per stewardship assignment, sorted by steward, tier, name.
+    pub assignments: Vec<AssignmentRow>,
     /// Stewards written as an email, one row per repository and email, sorted by repository.
     pub steward_emails: Vec<StewardEmailRow>,
     /// Live repositories whose manifest declares them end-of-life, sorted by name: they should be archived on GitHub.
@@ -41,6 +44,17 @@ pub struct StewardRecap {
     pub projects: usize,
     pub critical: usize,
     pub active: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AssignmentRow {
+    pub steward: String,
+    pub name: String,
+    pub html_url: String,
+    #[serde(rename = "type")]
+    pub project_type: Option<ProjectType>,
+    pub tier: Option<ServiceTier>,
+    pub lifecycle: Option<LifecycleType>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -123,6 +137,29 @@ impl Governance {
         let mut stewards_recap: Vec<StewardRecap> = by_steward.into_values().collect();
         stewards_recap.sort_by(|a, b| b.active.cmp(&a.active).then_with(|| a.steward.cmp(&b.steward)));
 
+        let mut assignments: Vec<AssignmentRow> = live
+            .iter()
+            .flat_map(|p| {
+                let (project_type, tier, lifecycle) = manifest_meta(p);
+                names.of_repo(p).into_iter().map(move |steward| AssignmentRow {
+                    steward,
+                    name: p.name.clone(),
+                    html_url: p.html_url.clone(),
+                    project_type,
+                    tier,
+                    lifecycle,
+                })
+            })
+            .collect();
+        // tier_weight descending is tier order ascending; untiered (0) sorts last
+        let tier_weight_or = |t: Option<ServiceTier>| t.map(tier_weight).unwrap_or(0);
+        assignments.sort_by(|a, b| {
+            a.steward
+                .cmp(&b.steward)
+                .then_with(|| tier_weight_or(b.tier).cmp(&tier_weight_or(a.tier)))
+                .then_with(|| a.name.cmp(&b.name))
+        });
+
         let mut steward_emails: Vec<StewardEmailRow> = live
             .iter()
             .flat_map(|p| {
@@ -151,6 +188,7 @@ impl Governance {
             missing: live.len() - compliances.len() - unclassified_forks,
             unclassified_forks,
             stewards_recap,
+            assignments,
             steward_emails,
             end_of_life_unarchived,
         }
@@ -231,8 +269,8 @@ mod tests {
         assert_eq!(recap, [("Gabriele Gustin", 3)]);
         let emails: Vec<_> = agg.governance.steward_emails.iter().map(|e| (e.name.as_str(), e.steward.as_str())).collect();
         assert_eq!(emails, [("app", "Gabriele Gustin"), ("svc", "Gabriele Gustin")]);
-        assert!(agg.inventory.assignments.iter().all(|a| a.steward == "Gabriele Gustin"));
-        assert_eq!(agg.inventory.assignments.len(), 3);
+        assert!(agg.governance.assignments.iter().all(|a| a.steward == "Gabriele Gustin"));
+        assert_eq!(agg.governance.assignments.len(), 3);
     }
 
     #[test]

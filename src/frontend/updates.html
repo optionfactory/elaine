@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, shrink-to-fit=no">
+    <title>Elaine - Updates</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <script type="importmap">
+            {
+                "imports": {
+                    "ftl": "/vendor/ftl.min.mjs",
+                    "httpc": "/vendor/httpc.min.mjs"
+                },
+                "integrity": {
+                    "/vendor/ftl.min.mjs": "sha384-3FsxO49AlvCvGHZwOtw/qThTSOiWoboe/Pxw/zWDmmzt4qaAeYaWwtItd6sE7wva",
+                    "/vendor/httpc.min.mjs": "sha384-n4SJMMuykr2GPJAfVzpof4Lmi1NI0sZu8+cUHrw5hI4JayCxQ4BkM3AGAkpa9bzN"
+                }
+            }
+        </script>
+    <link rel="modulepreload" href="/vendor/ftl.min.mjs" integrity="sha384-3FsxO49AlvCvGHZwOtw/qThTSOiWoboe/Pxw/zWDmmzt4qaAeYaWwtItd6sE7wva">
+    <link rel="modulepreload" href="/vendor/httpc.min.mjs" integrity="sha384-n4SJMMuykr2GPJAfVzpof4Lmi1NI0sZu8+cUHrw5hI4JayCxQ4BkM3AGAkpa9bzN">
+    <link rel="stylesheet" href="elaine.css">
+</head>
+
+<body>
+    <header>
+        <a class="brand" href="./" title="Home"><img class="brand-icon" src="favicon.svg" alt="">Elaine</a>
+        <nav aria-label="Pages">
+            <a href="attention.html">Attention</a>
+            <a href="index.html">Repositories</a>
+            <a href="environments.html">Environments</a>
+            <a href="security.html">Security</a>
+            <a href="updates.html" aria-current="page">Updates</a>
+            <a href="governance.html">Governance</a>
+        </nav>
+        <nav aria-label="Sections">
+            <a href="#images">Images</a>
+            <a href="#collections">Ansible collections</a>
+            <a href="#libraries">Libraries</a>
+        </nav>
+    </header>
+
+    <main>
+    <section id="images">
+        <page-title>
+            <p class="eyebrow">Updates · Images</p>
+            <h1 id="headline"></h1>
+            <p>
+                Images with a newer version, the most used first. A patch only brings fixes, so take it first; a minor
+                version is worth a test, a major one is an upgrade to plan. Renamed are the images of the same publisher
+                with higher numbers in the name.
+            </p>
+        </page-title>
+
+        <images-grid>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+        </images-grid>
+    </section>
+
+    <section id="collections">
+        <section-title>
+            <h2>Ansible collections</h2>
+            <p>The collections pinned to a version that is not the latest, the most used first.</p>
+        </section-title>
+
+        <collections-grid>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+        </collections-grid>
+    </section>
+
+    <section id="libraries">
+        <section-title>
+            <h2>Libraries by repository</h2>
+            <p>Live repositories by number of outdated Maven, npm, Rust and Go libraries.</p>
+        </section-title>
+
+        <repositories-grid>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+        </repositories-grid>
+
+        <section-title>
+            <h2>Libraries across the organization</h2>
+            <p>
+                The same library across all live repositories, by how many it lags in: the top rows are worth a
+                coordinated upgrade. Several versions under Latest mean the repositories are pinned to different majors.
+            </p>
+        </section-title>
+
+        <libraries-grid>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+        </libraries-grid>
+    </section>
+    </main>
+
+    <template id="headline-template">{{ self }}</template>
+
+    <template id="images-template">
+        <p class="nothing" data-tpl-if="self.length == 0">No image has a newer version.</p>
+        <scroll-box data-tpl-if="self.length > 0">
+            <table class="listing stacks">
+                <thead>
+                    <tr>
+                        <th scope="col">Image</th>
+                        <th scope="col" title="Same first two numbers: fixes only, the update to take first">Patch</th>
+                        <th scope="col" title="Same major version">Minor</th>
+                        <th scope="col" title="A new major version, of the image or of something else in its tag: an upgrade to plan">Major</th>
+                        <th scope="col" title="Images of the same publisher with higher numbers in the name">Renamed</th>
+                        <th scope="col">Used by</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr data-tpl-each="self" data-tpl-var="i">
+                        <td class="package"><span class="code strong">{{ i.image }}:{{ i.current }}</span><small data-tpl-if="i.base_only">base of a Dockerfile</small></td>
+                        <td class="code fixed">{{ i.patch }}<span class="cell-label" data-tpl-if="i.patch">patch</span></td>
+                        <td class="code fixed">{{ i.minor }}<span class="cell-label" data-tpl-if="i.minor">minor</span></td>
+                        <td class="code">{{ i.major }}<span class="cell-label" data-tpl-if="i.major">major</span></td>
+                        <td class="code">{{ i.successors }}</td>
+                        <td>
+                        <repository-links>
+                            <span class="runner" data-tpl-each="i.repos" data-tpl-var="r"><a class="name" data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></span>
+                        </repository-links>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </scroll-box>
+    </template>
+
+    <template id="collections-template">
+        <p class="nothing" data-tpl-if="self.length == 0">Every pinned collection is at its latest version.</p>
+        <table class="listing stacks" data-tpl-if="self.length > 0">
+            <thead>
+                <tr>
+                    <th scope="col">Collection</th>
+                    <th scope="col">Pinned</th>
+                    <th scope="col">Latest</th>
+                    <th scope="col">Used by</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr data-tpl-each="self" data-tpl-var="c">
+                    <td class="code strong">{{ c.collection }}</td>
+                    <td class="code">{{ c.current }}<span class="cell-label">pinned</span></td>
+                    <td class="code fixed">{{ c.latest }}<span class="cell-label">latest</span></td>
+                    <td>
+                        <repository-links>
+                            <span class="runner" data-tpl-each="c.repos" data-tpl-var="r"><a class="name" data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></span>
+                        </repository-links>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </template>
+
+    <template id="repositories-template">
+        <table class="listing stacks">
+            <thead>
+                <tr>
+                    <th scope="col">Repository</th>
+                    <th scope="col" class="number">Outdated</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Tier</th>
+                    <th scope="col">Lifecycle</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr data-tpl-each="self" data-tpl-var="r">
+                    <td class="repository"><a class="name" data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></td>
+                    <td class="number"><span class="figure">{{ r.outdated }}</span><span class="cell-label">outdated</span></td>
+                    <td colspan="3" data-tpl-if="!r.manifest"><exception-pill class="attention">No manifest</exception-pill></td>
+                    <td data-tpl-if="r.manifest">{{ r.type ?? 'unspecified' }}</td>
+                    <td data-tpl-if="r.manifest">{{ r.tier_text }}</td>
+                    <td data-tpl-if="r.manifest">{{ r.lifecycle ?? 'unspecified' }}</td>
+                </tr>
+            </tbody>
+        </table>
+    </template>
+
+    <template id="libraries-template">
+        <table class="listing stacks">
+            <thead>
+                <tr>
+                    <th scope="col">Library</th>
+                    <th scope="col">Type</th>
+                    <th scope="col" class="number">Repositories</th>
+                    <th scope="col">Latest</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr data-tpl-each="self" data-tpl-var="a">
+                    <td class="code strong">{{ a.artifact }}</td>
+                    <td>{{ a.type }}</td>
+                    <td class="number"><span class="figure">{{ a.repos }}</span><span class="cell-label">repositories</span></td>
+                    <td class="code fixed">{{ a.latest }}</td>
+                </tr>
+            </tbody>
+        </table>
+    </template>
+
+    <script type="module">
+        import { Templates, registry } from "ftl";
+        import { authenticate, setupNavSpy, showFirstRows, repositoryHref, LIBRARY_TYPES } from "/elaine.js";
+
+        registry.defineModule('elaine', { repositoryHref });
+
+        const { http } = await authenticate();
+
+        const { updates } = await http.get('/api/aggregates').fetchJson();
+        const counted = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+
+        const headline = [
+            counted(updates.images.length, 'image', 'images'),
+            counted(updates.collections.length, 'Ansible collection', 'Ansible collections'),
+        ].join(', ') + ` and ${counted(updates.libraries.length, 'library', 'libraries')} to update`;
+        Templates.fromSelector('#headline-template').withOverlay(headline).renderToSelector('#headline');
+
+        const shortNames = names => names.map(name => name.split('/').pop());
+        Templates.fromSelector('#images-template').withOverlay(updates.images.map(i => ({ ...i, successors: shortNames(i.successors).join(', ') }))).renderToSelector('images-grid');
+        showFirstRows('images-grid');
+        Templates.fromSelector('#collections-template').withOverlay(updates.collections).renderToSelector('collections-grid');
+        showFirstRows('collections-grid');
+        const withTierText = rows => rows.map(r => ({ ...r, tier_text: r.tier ? r.tier.replace('tier', 'tier ') : 'unspecified' }));
+        Templates.fromSelector('#repositories-template').withOverlay(withTierText(updates.repositories)).renderToSelector('repositories-grid');
+        showFirstRows('repositories-grid');
+        Templates.fromSelector('#libraries-template').withOverlay(updates.libraries.map(a => ({ ...a, type: LIBRARY_TYPES[a.scanner] ?? a.scanner ?? 'unknown' }))).renderToSelector('libraries-grid');
+        showFirstRows('libraries-grid');
+
+        // the tables above an anchored section fill in after the browser scrolled to it
+        document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+
+        setupNavSpy();
+    </script>
+</body>
+
+</html>

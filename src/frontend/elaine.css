@@ -751,7 +751,7 @@ dialog {
     }
 }
 
-/* Security, governance and inventory */
+/* Environments, security, updates and governance */
 a.github {
     display: inline-flex;
     align-items: center;
@@ -1086,13 +1086,9 @@ filter-group {
     flex-direction: column;
     gap: 0.375rem;
     min-width: 0;
-    grid-column: span 3;
+    grid-column: span 4;
 
-    &:is([data-param="status"], [data-param="tier"], [data-param="manifest"]) {
-        grid-column: span 4;
-    }
-
-    &:is([data-param="lifecycle"], [data-param="ingress"], [data-param="type"]) {
+    &:is([data-param="lifecycle"], [data-param="ingress"], [data-param="type"], [data-param="toolchain"]) {
         grid-column: span 8;
     }
 
