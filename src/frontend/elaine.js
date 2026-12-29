@@ -241,7 +241,33 @@ function exactTime(iso) {
     return iso ? new Date(iso).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '';
 }
 
-export { Spinner, InfiniteScroller, authenticate, projects, Dialog, setupNavSpy, showFirstRows, repositoryHref, stewardHref, relativeTime, exactTime }
+/// `distance` compares the deployed commit with the default branch: a commit made elsewhere is not only behind it.
+function distanceText(distance) {
+    if (!distance) return '';
+    const commits = count => `${count} ${count === 1 ? 'commit' : 'commits'}`;
+    const behind = `${commits(distance.behind)} behind the default branch`;
+    if (distance.ahead > 0) {
+        const own = `not on the default branch, ${commits(distance.ahead)} of its own`;
+        return distance.behind > 0 ? `${own} and ${behind}` : own;
+    }
+    return distance.behind > 0 ? behind : 'up to date with the default branch';
+}
+
+/// A deploy of the repository at `html_url`, as the pages show it.
+const deployView = (html_url, d) => ({
+    scope: d.scope,
+    deployed_at: d.deployed_at,
+    deployed_relative: relativeTime(d.deployed_at),
+    deployed_exact: exactTime(d.deployed_at),
+    by: d.deployed_by ? ` by ${d.deployed_by}` : '',
+    partial: d.partial.join(', '),
+    commit_href: `${html_url}/commit/${d.commit}`,
+    short_commit: d.commit.slice(0, 7),
+    distance_text: distanceText(d.distance),
+    hosts_text: d.hosts.length > 0 ? `On ${d.hosts.join(', ')}` : 'The tag names no host.',
+});
+
+export { Spinner, InfiniteScroller, authenticate, projects, Dialog, setupNavSpy, showFirstRows, repositoryHref, stewardHref, relativeTime, exactTime, deployView }
 
 /// What each kind of committed secret is called.
 export const SECRET_KINDS = {

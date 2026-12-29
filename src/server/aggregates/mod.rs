@@ -1,9 +1,11 @@
 mod attention;
+mod deploys;
 mod governance;
 mod inventory;
 mod security;
 
 pub use attention::Attention;
+pub use deploys::DeployRow;
 pub(crate) use governance::FRAMEWORKS;
 pub use governance::Governance;
 pub use inventory::Inventory;
@@ -16,7 +18,7 @@ use crate::schema::{LifecycleType, ProjectType, ServiceTier};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-/// Aggregated views for the analytics pages (governance, security, inventory).
+/// Aggregated views for the analytics pages (governance, security, inventory, deploys).
 ///
 /// Everything here is a pure function of the scan data, so it is precalculated
 /// once whenever the stats cache is (re)loaded and served as-is by
@@ -28,6 +30,7 @@ pub struct Aggregates {
     pub governance: Governance,
     pub security: Security,
     pub inventory: Inventory,
+    pub deploys: Vec<DeployRow>,
 }
 
 impl Aggregates {
@@ -37,6 +40,7 @@ impl Aggregates {
             governance: Governance::calculate(&live),
             security: Security::calculate(&live, images),
             inventory: Inventory::calculate(&live),
+            deploys: deploys::latest_deploys(&live),
         }
     }
 }

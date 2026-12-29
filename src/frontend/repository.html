@@ -32,6 +32,7 @@
             <a href="governance.html">Governance</a>
             <a href="security.html">Security</a>
             <a href="inventory.html">Inventory</a>
+            <a href="deploys.html">Deploys</a>
         </nav>
         <nav aria-label="Sections">
             <a href="#overview">Overview</a>
@@ -443,7 +444,7 @@
             <deploy-item data-tpl-each="env.deploys" data-tpl-var="d">
                 <p>
                     <code data-tpl-if="d.scope">{{ d.scope }}</code>
-                    Deployed <time data-tpl-datetime="d.deployed.iso" data-tpl-title="d.deployed.exact">{{ d.deployed.relative }}</time>{{ d.by }}
+                    Deployed <time data-tpl-datetime="d.deployed_at" data-tpl-title="d.deployed_exact">{{ d.deployed_relative }}</time>{{ d.by }}
                     <exception-pill class="attention" data-tpl-if="d.partial" data-tpl-title="d.partial">Partial</exception-pill>
                 </p>
                 <p><a target="_blank" rel="noopener noreferrer" data-tpl-href="d.commit_href"><code>{{ d.short_commit }}</code></a> {{ d.distance_text }}</p>
@@ -486,7 +487,7 @@
 
     <script type="module">
         import { Templates } from "ftl";
-        import { authenticate, Dialog, setupNavSpy, showFirstRows, stewardHref, relativeTime, exactTime, SECRET_KINDS, LIBRARY_TYPES } from "/elaine.js";
+        import { authenticate, Dialog, setupNavSpy, showFirstRows, stewardHref, relativeTime, exactTime, deployView, SECRET_KINDS, LIBRARY_TYPES } from "/elaine.js";
 
         const { http } = await authenticate();
 
@@ -509,33 +510,11 @@
         const counted = (count, one, many) => `${count} ${count === 1 ? one : many}`;
         const tierText = tier => tier.replace('tier', 'tier ');
 
-        /// `distance` compares the deployed commit with the default branch: a commit made elsewhere is not only behind it.
-        function distanceText(distance) {
-            if (!distance) return '';
-            const behind = `${counted(distance.behind, 'commit', 'commits')} behind the default branch`;
-            if (distance.ahead > 0) {
-                const own = `not on the default branch, ${counted(distance.ahead, 'commit', 'commits')} of its own`;
-                return distance.behind > 0 ? `${own} and ${behind}` : own;
-            }
-            return distance.behind > 0 ? behind : 'up to date with the default branch';
-        }
-
-        const deployView = (p, d) => ({
-            scope: d.scope,
-            deployed: moment(d.deployed_at),
-            by: d.deployed_by ? ` by ${d.deployed_by}` : '',
-            partial: d.partial.join(', '),
-            commit_href: `${p.html_url}/commit/${d.commit}`,
-            short_commit: d.commit.slice(0, 7),
-            distance_text: distanceText(d.distance),
-            hosts_text: d.hosts.length > 0 ? `On ${d.hosts.join(', ')}` : 'The tag names no host.',
-        });
-
         /// The declared environments with their deploys, then the names only the deploys know.
         function environmentsOf(p) {
             const declared = p.manifest?.environments ?? [];
             const deploys = p.deploys ?? [];
-            const deploysTo = name => deploys.filter(d => d.environment === name).map(d => deployView(p, d));
+            const deploysTo = name => deploys.filter(d => d.environment === name).map(d => deployView(p.html_url, d));
             const undeclared = new Set(deploys.map(d => d.environment).filter(name => !declared.some(env => env.name === name)));
             return [
                 ...declared.map(env => ({

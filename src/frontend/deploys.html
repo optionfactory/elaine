@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, shrink-to-fit=no">
+    <title>Elaine - Deploys</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <script type="importmap">
+            {
+                "imports": {
+                    "ftl": "/vendor/ftl.min.mjs",
+                    "httpc": "/vendor/httpc.min.mjs"
+                },
+                "integrity": {
+                    "/vendor/ftl.min.mjs": "sha384-3FsxO49AlvCvGHZwOtw/qThTSOiWoboe/Pxw/zWDmmzt4qaAeYaWwtItd6sE7wva",
+                    "/vendor/httpc.min.mjs": "sha384-n4SJMMuykr2GPJAfVzpof4Lmi1NI0sZu8+cUHrw5hI4JayCxQ4BkM3AGAkpa9bzN"
+                }
+            }
+        </script>
+    <link rel="modulepreload" href="/vendor/ftl.min.mjs" integrity="sha384-3FsxO49AlvCvGHZwOtw/qThTSOiWoboe/Pxw/zWDmmzt4qaAeYaWwtItd6sE7wva">
+    <link rel="modulepreload" href="/vendor/httpc.min.mjs" integrity="sha384-n4SJMMuykr2GPJAfVzpof4Lmi1NI0sZu8+cUHrw5hI4JayCxQ4BkM3AGAkpa9bzN">
+    <link rel="stylesheet" href="elaine.css">
+</head>
+
+<body>
+    <header>
+        <a class="brand" href="./" title="Home"><img class="brand-icon" src="favicon.svg" alt="">Elaine</a>
+        <nav aria-label="Pages">
+            <a href="attention.html">Attention</a>
+            <a href="index.html">Repositories</a>
+            <a href="governance.html">Governance</a>
+            <a href="security.html">Security</a>
+            <a href="inventory.html">Inventory</a>
+            <a href="deploys.html" aria-current="page">Deploys</a>
+        </nav>
+    </header>
+
+    <main>
+    <page-title>
+        <p class="eyebrow">Deploys</p>
+        <h1 id="headline"></h1>
+        <p>
+            The latest successful deploy of each environment and host of the live repositories, the most recent first, as
+            the git tags left by the deploys tell it. A repository that leaves no such tag is not listed, even if it is
+            deployed.
+        </p>
+    </page-title>
+
+    <deploys-grid>
+        <skeleton-row></skeleton-row>
+        <skeleton-row></skeleton-row>
+        <skeleton-row></skeleton-row>
+        <skeleton-row></skeleton-row>
+    </deploys-grid>
+    </main>
+
+    <template id="headline-template">{{ self }}</template>
+
+    <template id="deploys-template">
+        <table class="listing stacks" data-tpl-if="self.length > 0">
+            <thead>
+                <tr>
+                    <th scope="col">Repository</th>
+                    <th scope="col">Environment</th>
+                    <th scope="col" class="sorted-desc">
+                        Deployed
+                        <svg class="sort-indicator" aria-hidden="true"><use href="icons.svg#icon-sort-desc"></use></svg>
+                    </th>
+                    <th scope="col">Commit</th>
+                    <th scope="col">Hosts</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr data-tpl-each="self" data-tpl-var="d">
+                    <td class="repository"><a class="name" data-tpl-href="#elaine:repositoryHref(d.name)">{{ d.name }}</a><a class="github" data-tpl-href="d.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></td>
+                    <td>
+                        <span class="code strong">{{ d.environment }}</span> {{ d.environment_type }}
+                        <span data-tpl-if="d.scope">of <span class="code">{{ d.scope }}</span></span>
+                        <exception-pill class="attention" data-tpl-if="d.undeclared">Not in the manifest</exception-pill>
+                    </td>
+                    <td>
+                        <time data-tpl-datetime="d.deployed_at" data-tpl-title="d.deployed_exact">{{ d.deployed_relative }}</time>{{ d.by }}
+                        <exception-pill class="attention" data-tpl-if="d.partial" data-tpl-title="d.partial">Partial</exception-pill>
+                    </td>
+                    <td><a class="code" data-tpl-href="d.commit_href" target="_blank" rel="noopener noreferrer">{{ d.short_commit }}</a> {{ d.distance_text }}</td>
+                    <td class="code">{{ d.hosts }}</td>
+                </tr>
+            </tbody>
+        </table>
+    </template>
+
+    <script type="module">
+        import { Templates, registry } from "ftl";
+        import { authenticate, showFirstRows, repositoryHref, deployView } from "/elaine.js";
+
+        registry.defineModule('elaine', { repositoryHref });
+
+        const { http } = await authenticate();
+
+        const { deploys } = await http.get('/api/aggregates').fetchJson();
+        const counted = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+
+        function headlineOf() {
+            if (deploys.length === 0) {
+                return 'No deploy recorded yet';
+            }
+            const repositories = new Set(deploys.map(d => d.name)).size;
+            return `${counted(deploys.length, 'latest deploy', 'latest deploys')} in ${counted(repositories, 'repository', 'repositories')}`;
+        }
+        Templates.fromSelector('#headline-template').withOverlay(headlineOf()).renderToSelector('#headline');
+
+        const rows = deploys.map(d => ({
+            ...deployView(d.html_url, d),
+            name: d.name,
+            html_url: d.html_url,
+            environment: d.environment,
+            environment_type: d.environment_type ?? '',
+            undeclared: d.undeclared,
+            hosts: d.hosts.join(', '),
+        }));
+        Templates.fromSelector('#deploys-template').withOverlay(rows).renderToSelector('deploys-grid');
+        showFirstRows('deploys-grid');
+    </script>
+</body>
+
+</html>

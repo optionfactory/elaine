@@ -38,7 +38,7 @@ pub async fn api_stats_handler(State(state): State<Arc<AppState>>) -> impl IntoR
     Json(cache.stats.clone()).into_response()
 }
 
-/// Precalculated analytics for the governance/security/inventory pages.
+/// Precalculated analytics for the governance/security/inventory/deploys pages.
 /// Computed once per stats cache refresh (see Aggregates::calculate), not per request.
 pub async fn api_aggregates_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let cache = state.cache.read().await;
