@@ -36,6 +36,7 @@
         </nav>
         <nav aria-label="Sections">
             <a href="#overview">Overview</a>
+            <a href="#environments">Environments</a>
             <a href="#vulnerabilities">Vulnerabilities</a>
             <a href="#images">Container images</a>
             <a href="#outdated">Outdated</a>
@@ -56,6 +57,13 @@
 
     <repository-columns>
         <repository-tables>
+            <section id="environments">
+                <section-title>
+                    <h2>Environments</h2>
+                </section-title>
+                <environments-grid></environments-grid>
+            </section>
+
             <section id="vulnerabilities">
                 <section-title>
                     <h2>Shipped vulnerabilities</h2>
@@ -144,13 +152,6 @@
                 <manifest-grid>
                     <skeleton-row></skeleton-row>
                 </manifest-grid>
-            </section>
-
-            <section id="environments">
-                <section-title>
-                    <h2>Environments</h2>
-                </section-title>
-                <environments-grid></environments-grid>
             </section>
 
             <section id="compliance">

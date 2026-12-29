@@ -2230,13 +2230,19 @@ dl.facts {
     color: var(--text-muted);
 }
 
+environments-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+    gap: 1.5rem 2rem;
+
+    > .nothing {
+        grid-column: 1 / -1;
+    }
+}
+
 environment-item {
     display: block;
-
-    & + &,
-    .nothing + & {
-        margin-top: 1.25rem;
-    }
+    min-width: 0;
 
     p {
         margin-bottom: 0.375rem;
