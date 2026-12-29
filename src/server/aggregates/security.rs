@@ -1,13 +1,19 @@
 use super::{RepoRef, manifest_meta, tier_weight};
+use crate::deploys::Deploy;
 use crate::images::{ImageScan, ImageSummary, ImageVulnerability};
 use crate::scanners::secrets::SecretFile;
 use crate::scanners::{CheckStatus, RepoStats, ScannerKind};
-use crate::schema::{ElaineManifest, ExposureType, LifecycleType, ProjectType, ServiceTier};
+use crate::schema::{ElaineManifest, EnvironmentType, ExposureType, LifecycleType, ProjectType, ServiceTier};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Security {
+    /// The live repositories in production on the internet that ship known vulnerabilities, run images with some, or
+    /// were not checked; by tier, then by shipped vulnerabilities.
+    pub production: Vec<ProductionRow>,
+    /// The live repositories in production on the internet, vulnerable or not.
+    pub in_production: usize,
     /// One row per (repository, scanner) pair with failed checks.
     pub failures: Vec<FailureRow>,
     /// Live repositories with a file that has a secret inside, the most critical tier first.
@@ -27,6 +33,19 @@ pub struct ImageRow {
     /// The live repositories that run it.
     pub repos: Vec<RepoRef>,
     pub vulnerabilities: Vec<ImageVulnerability>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProductionRow {
+    #[serde(flatten)]
+    pub repo: RepoRef,
+    pub tier: Option<ServiceTier>,
+    /// In what the default branch ships, which can differ from what is deployed; `None` when it was not checked.
+    pub vulns: Option<usize>,
+    /// Fixable high and critical vulnerabilities of the images it runs.
+    pub image_vulns: usize,
+    /// The latest to its production environments on the internet, the most recent first.
+    pub deploys: Vec<Deploy>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -216,8 +235,39 @@ fn risk_level(score: u32) -> &'static str {
     }
 }
 
+/// The fixable high and critical vulnerabilities of the images a repository runs.
+fn serious_in_images(p: &RepoStats, images: &BTreeMap<String, ImageScan>) -> usize {
+    let run = p.containers.iter().flatten();
+    run.map(|image| ImageSummary::of(image, images.get(image)).serious).sum()
+}
+
 impl Security {
     pub(super) fn calculate(live: &[&RepoStats], images: &BTreeMap<String, ImageScan>) -> Self {
+        let production: Vec<ProductionRow> = live
+            .iter()
+            .filter_map(|p| {
+                let environments: Vec<&str> = p
+                    .manifest
+                    .iter()
+                    .flat_map(|m| m.environments.iter().flatten())
+                    .filter(|e| e.environment_type == EnvironmentType::Production && e.ingress == Some(ExposureType::Internet))
+                    .map(|e| e.name.as_str())
+                    .collect();
+                let mut deploys: Vec<Deploy> = p.deploys.iter().filter(|d| environments.contains(&d.environment.as_str())).cloned().collect();
+                deploys.sort_by(|a, b| b.deployed_at.cmp(&a.deployed_at));
+                (!environments.is_empty()).then(|| ProductionRow {
+                    repo: RepoRef::of(p),
+                    tier: p.manifest.as_ref().and_then(|m| m.tier),
+                    vulns: p.vulnerability_counts().map(|(shipped, _)| shipped),
+                    image_vulns: serious_in_images(p, images),
+                    deploys,
+                })
+            })
+            .collect();
+        let in_production = production.len();
+        let mut production: Vec<ProductionRow> = production.into_iter().filter(|r| r.vulns != Some(0) || r.image_vulns > 0).collect();
+        production.sort_by_key(|r| std::cmp::Reverse((r.tier.map(tier_weight), r.vulns, r.image_vulns)));
+
         // Failures: repositories with failed checks, busiest first, flattened per scanner.
         let mut failing: Vec<(usize, &RepoStats)> = live
             .iter()
@@ -317,6 +367,8 @@ impl Security {
         let risk = Risk::calculate(live, images);
 
         Self {
+            production,
+            in_production,
             failures,
             secrets,
             vulns,
@@ -379,12 +431,7 @@ impl Risk {
                     lifecycle,
                     vulns: *vulns,
                     outdated: *outdated,
-                    image_vulns: p
-                        .containers
-                        .iter()
-                        .flatten()
-                        .map(|image| ImageSummary::of(image, images.get(image)).serious)
-                        .sum(),
+                    image_vulns: serious_in_images(p, images),
                 };
                 (score, row)
             })
@@ -409,6 +456,51 @@ mod tests {
     use super::*;
     use crate::server::aggregates::Aggregates;
     use crate::server::aggregates::testutil::{repo, with_manifest};
+
+    #[test]
+    fn what_is_in_production_on_the_internet_is_listed_unless_it_was_checked_and_is_clean() {
+        let in_production = |name: &str, tier: &str, ingress: &str| {
+            let manifest = format!(
+                r#"{{ "schema_version": 1, "name": "{name}", "tier": "{tier}", "environments": [ {{ "name": "prod", "type": "production", "ingress": "{ingress}" }}, {{ "name": "test", "type": "testing", "ingress": "internet" }} ] }}"#
+            );
+            RepoStats {
+                vulnerabilities: Some(vec![crate::scanners::Vulnerability::default()]),
+                ..with_manifest(repo(name, false), &manifest)
+            }
+        };
+        let deploy = |environment: &str, deployed_at: &str| Deploy {
+            scope: None,
+            environment: environment.into(),
+            deployed_at: deployed_at.into(),
+            deployed_by: None,
+            commit: "aa11".into(),
+            hosts: vec![],
+            partial: vec![],
+            distance: None,
+        };
+        let mut shop = in_production("shop", "tier1", "internet");
+        shop.deploys = vec![
+            deploy("prod", "2026-12-01T10:00:00Z"),
+            deploy("test", "2026-12-03T10:00:00Z"),
+            deploy("prod", "2026-12-02T10:00:00Z"),
+        ];
+        let clean = RepoStats {
+            vulnerabilities: Some(vec![]),
+            ..in_production("clean", "tier1", "internet")
+        };
+        let unchecked = RepoStats {
+            vulnerabilities: None,
+            ..in_production("unchecked", "tier2", "internet")
+        };
+        let internal = in_production("internal", "tier1", "restricted-vpn");
+
+        let security = Aggregates::calculate(&[unchecked, clean, internal, shop], &Default::default()).security;
+        assert_eq!(security.in_production, 3);
+        let listed: Vec<_> = security.production.iter().map(|r| (r.repo.name.as_str(), r.vulns)).collect();
+        assert_eq!(listed, [("shop", Some(1)), ("unchecked", None)]);
+        let deployed: Vec<_> = security.production[0].deploys.iter().map(|d| d.deployed_at.as_str()).collect();
+        assert_eq!(deployed, ["2026-12-02T10:00:00Z", "2026-12-01T10:00:00Z"]);
+    }
 
     #[test]
     fn exposure_picks_most_permissive_ingress() {

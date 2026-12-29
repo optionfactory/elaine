@@ -35,6 +35,7 @@
             <a href="governance.html">Governance</a>
         </nav>
         <nav aria-label="Sections">
+            <a href="#production">In production</a>
             <a href="#risk">Risk matrix</a>
             <a href="#failures">Scanner failures</a>
             <a href="#secrets">Secrets</a>
@@ -44,16 +45,33 @@
     </header>
 
     <main>
-    <section id="risk">
+    <section id="production">
         <page-title>
-            <p class="eyebrow">Security · Risk matrix</p>
+            <p class="eyebrow">Security · In production</p>
             <h1 id="headline"></h1>
+            <p>
+                Live repositories whose manifest declares a production environment on the internet, with the
+                vulnerabilities of the default branch and of the images they run. What is deployed can be behind that
+                branch, and still have vulnerabilities already fixed there.
+            </p>
+        </page-title>
+
+        <production-grid>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+        </production-grid>
+    </section>
+
+    <section id="risk">
+        <section-title>
+            <h2>Risk matrix</h2>
             <p>
                 Live repositories by tier and by the widest ingress of their environments; without a manifest, a
                 repository counts as tier 4 with unknown exposure. Each cell counts repositories, with their shipped
                 vulnerabilities under the number: select one to list its repositories below.
             </p>
-        </page-title>
+        </section-title>
 
         <risk-matrix>
             <skeleton-row></skeleton-row>
@@ -150,6 +168,37 @@
     </main>
 
     <template id="headline-template">{{ self }}</template>
+
+    <template id="production-template">
+        <p class="nothing" data-tpl-if="self.length == 0">None with a known vulnerability.</p>
+        <table class="listing stacks" data-tpl-if="self.length > 0">
+            <thead>
+                <tr>
+                    <th scope="col">Repository</th>
+                    <th scope="col">Tier</th>
+                    <th scope="col" class="number" title="Known vulnerabilities in what the default branch ships">Shipped vulnerabilities</th>
+                    <th scope="col" class="number" title="Fixable high and critical vulnerabilities of the container images the repository runs">In images</th>
+                    <th scope="col">Latest deploys to production</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr data-tpl-each="self" data-tpl-var="r">
+                    <td class="repository"><a class="name" data-tpl-href="#elaine:repositoryHref(r.name)">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></td>
+                    <td>{{ r.tier_text }}</td>
+                    <td class="number"><span class="figure" data-tpl-class-append="r.vulns_kind">{{ r.vulns ?? 'unknown' }}</span><span class="cell-label">shipped</span></td>
+                    <td class="number"><span class="figure">{{ r.image_vulns }}</span><span class="cell-label">in images</span></td>
+                    <td>
+                        <span class="unscanned" data-tpl-if="r.deploys.length == 0">No deploy recorded</span>
+                        <p data-tpl-each="r.deploys" data-tpl-var="d">
+                            <span class="code" data-tpl-if="d.scope">{{ d.scope }}</span>
+                            <time data-tpl-datetime="d.deployed_at" data-tpl-title="d.deployed_exact">{{ d.deployed_relative }}</time><span data-tpl-if="d.distance_text">, {{ d.distance_text }}</span>
+                            <exception-pill class="attention" data-tpl-if="d.partial" data-tpl-title="d.partial">Partial</exception-pill>
+                        </p>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </template>
 
     <template id="risk-template">
         <div role="table" aria-label="Live repositories by tier and exposure">
@@ -356,7 +405,7 @@
 
     <script type="module">
         import { Templates, registry } from "ftl";
-        import { authenticate, Dialog, setupNavSpy, showFirstRows, repositoryHref, SECRET_KINDS } from "/elaine.js";
+        import { authenticate, Dialog, setupNavSpy, showFirstRows, repositoryHref, deployView, SECRET_KINDS } from "/elaine.js";
 
         registry.defineModule('elaine', { repositoryHref });
 
@@ -405,24 +454,27 @@
             return 'outlined';
         }
 
-        /// The headline: how many of the repositories on the internet ship known vulnerabilities.
-        function headlineOf(worst) {
-            const online = worst.filter(r => r.exposure === 'internet');
-            const vulnerable = online.filter(r => r.vulns > 0).length;
-            if (online.length === 0) {
-                return 'No repository is reachable from the internet';
+        /// The headline: how many of the repositories in production on the internet have a known vulnerability.
+        function headlineOf(production, in_production) {
+            const vulnerable = production.filter(r => r.vulns > 0 || r.image_vulns > 0).length;
+            if (in_production === 0) {
+                return 'No repository declares a production environment on the internet';
             }
-            if (online.length === 1) {
-                return vulnerable === 1 ? 'The one repository on the internet ships known vulnerabilities' : 'The one repository on the internet ships no known vulnerability';
-            }
-            if (vulnerable === 0) {
-                return `None of the ${online.length} repositories on the internet ships a known vulnerability`;
-            }
-            return `${vulnerable} of the ${online.length} repositories on the internet ship known vulnerabilities`;
+            const repositories = counted(in_production, 'repository', 'repositories');
+            return `${vulnerable} of the ${repositories} in production on the internet ${vulnerable === 1 ? 'has' : 'have'} known vulnerabilities`;
         }
 
-        Templates.fromSelector('#headline-template').withOverlay(headlineOf(s.risk.worst)).renderToSelector('#headline');
+        Templates.fromSelector('#headline-template').withOverlay(headlineOf(s.production, s.in_production)).renderToSelector('#headline');
         const withTierText = rows => rows.map(r => ({ ...r, tier_text: r.tier ? tierText(r.tier) : 'unspecified' }));
+        const vulnsKind = vulns => {
+            if (vulns === null) return 'unknown';
+            return vulns > 0 ? 'found' : 'none';
+        };
+        Templates.fromSelector('#production-template').withOverlay(withTierText(s.production).map(r => ({
+            ...r,
+            vulns_kind: vulnsKind(r.vulns),
+            deploys: r.deploys.map(d => deployView(r.html_url, d)),
+        }))).renderToSelector('production-grid');
         Templates.fromSelector('#failures-template').withOverlay(withTierText(s.failures)).renderToSelector('failures-grid');
         showFirstRows('failures-grid');
         Templates.fromSelector('#secrets-template').withOverlay(withTierText(s.secrets).map(r => ({ ...r, files: r.files.map(f => ({ file: f.file, what: SECRET_KINDS[f.kind] ?? f.kind })) }))).renderToSelector('secrets-grid');
