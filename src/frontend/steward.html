@@ -35,7 +35,9 @@
             <a href="governance.html" aria-current="true">Governance</a>
         </nav>
         <nav aria-label="Sections">
+            <a href="#attention">To do</a>
             <a href="#repositories">Repositories</a>
+            <a href="#deploys">Deploys</a>
             <a href="#compliance">Pending compliance</a>
         </nav>
     </header>
@@ -49,6 +51,20 @@
         <metrics-strip class="notes"></metrics-strip>
     </section>
 
+    <section id="attention">
+        <section-title>
+            <h2>What needs a steward</h2>
+            <p>
+                The most urgent first: repositories with new vulnerabilities in the last push, a committed secret, a failed scan, no
+                commit for more than six months, an assessment still pending, or end of life and not archived.
+            </p>
+        </section-title>
+        <steward-attention-grid>
+            <skeleton-row></skeleton-row>
+            <skeleton-row></skeleton-row>
+        </steward-attention-grid>
+    </section>
+
     <section id="repositories">
         <section-title>
             <h2>Live repositories</h2>
@@ -59,6 +75,14 @@
             <skeleton-row></skeleton-row>
             <skeleton-row></skeleton-row>
         </steward-repositories-grid>
+    </section>
+
+    <section id="deploys">
+        <section-title>
+            <h2>Latest deploys</h2>
+            <p>The latest of each environment and host, the most recent first; only of the repositories whose deploys leave a tag.</p>
+        </section-title>
+        <steward-deploys-grid></steward-deploys-grid>
     </section>
 
     <section id="compliance">
@@ -108,7 +132,7 @@
             </thead>
             <tbody>
                 <tr data-tpl-each="self" data-tpl-var="r">
-                    <td class="repository"><a class="name" data-tpl-href="r.href">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></td>
+                    <td class="repository"><a class="name" data-tpl-href="r.href">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a> <exception-pill data-tpl-if="r.only_steward" title="The manifest names no other steward">Only steward</exception-pill></td>
                     <td>{{ r.tier_text }}</td>
                     <td>{{ r.lifecycle ?? 'unspecified' }}</td>
                     <td class="vulnerabilities">
@@ -122,6 +146,58 @@
                     <td class="number"><span class="figure" data-tpl-if="r.build_only_vulnerabilities != null">{{ r.build_only_vulnerabilities }}</span><span class="unscanned" data-tpl-if="r.build_only_vulnerabilities == null">no data</span><span class="cell-label">build and test only</span></td>
                     <td class="number"><span class="figure" data-tpl-if="r.outdated != null">{{ r.outdated }}</span><span class="unscanned" data-tpl-if="r.outdated == null">no data</span><span class="cell-label">outdated</span></td>
                     <td class="number"><time data-tpl-datetime="r.committed.iso" data-tpl-title="r.committed.exact">{{ r.committed.relative }}</time></td>
+                </tr>
+            </tbody>
+        </table>
+    </template>
+
+    <template id="attention-template">
+        <p class="nothing" data-tpl-if="self.length == 0">Nothing waits for a decision on these repositories.</p>
+        <table class="listing stacks ranking" data-tpl-if="self.length > 0">
+            <thead>
+                <tr>
+                    <th scope="col">Repository</th>
+                    <th scope="col">What</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr data-tpl-each="self" data-tpl-var="r">
+                    <td class="repository"><a class="name" data-tpl-href="r.href">{{ r.name }}</a><a class="github" data-tpl-href="r.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></td>
+                    <td class="needs"><exception-pill data-tpl-each="r.needs" data-tpl-var="n" data-tpl-class="n.mark">{{ n.text }}</exception-pill></td>
+                </tr>
+            </tbody>
+        </table>
+    </template>
+
+    <template id="deploys-template">
+        <p class="nothing" data-tpl-if="self.length == 0">No deploy recorded.</p>
+        <table class="listing stacks" data-tpl-if="self.length > 0">
+            <thead>
+                <tr>
+                    <th scope="col">Repository</th>
+                    <th scope="col">Environment</th>
+                    <th scope="col" class="sorted-desc">
+                        Deployed
+                        <svg class="sort-indicator" aria-hidden="true"><use href="icons.svg#icon-sort-desc"></use></svg>
+                    </th>
+                    <th scope="col">Commit</th>
+                    <th scope="col">Hosts</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr data-tpl-each="self" data-tpl-var="d">
+                    <td class="repository"><a class="name" data-tpl-href="d.href">{{ d.name }}</a><a class="github" data-tpl-href="d.html_url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"></a></td>
+                    <td>
+                        <span class="code strong">{{ d.environment }}</span> {{ d.environment_type }}
+                        <span data-tpl-if="d.scope">of <span class="code">{{ d.scope }}</span></span>
+                        <exception-pill class="attention" data-tpl-if="d.undeclared">Not in the manifest</exception-pill>
+                    </td>
+                    <td>
+                        <time data-tpl-datetime="d.deployed_at" data-tpl-title="d.deployed_exact">{{ d.deployed_relative }}</time>{{ d.by }}
+                        <exception-pill class="attention" data-tpl-if="d.partial" data-tpl-title="d.partial">Partial</exception-pill>
+                    </td>
+                    <td><a class="code" data-tpl-href="d.commit_href" target="_blank" rel="noopener noreferrer">{{ d.short_commit }}</a> {{ d.distance_text }}</td>
+                    <td class="code">{{ d.hosts }}</td>
                 </tr>
             </tbody>
         </table>
@@ -160,9 +236,9 @@
 
     <script type="module">
         import { Templates } from "ftl";
-        import { authenticate, setupNavSpy, repositoryHref, relativeTime, exactTime } from "/elaine.js";
+        import { authenticate, setupNavSpy, repositoryHref, relativeTime, exactTime, staleMark, deployView } from "/elaine.js";
 
-        const { http } = await authenticate();
+        const { config, http } = await authenticate();
 
         const FRAMEWORK_LABELS = {
             dora: 'DORA',
@@ -173,7 +249,8 @@
             data_residency: 'Data residency',
             ads: 'ADS',
         };
-        const DETAILS = ['metrics-strip', '#repositories', '#compliance'];
+        const DETAILS = ['metrics-strip', '#attention', '#repositories', '#deploys', '#compliance'];
+        const MONTH_MS = 30.44 * 24 * 3600 * 1000;
         const linked = name => ({ name, href: repositoryHref(name) });
         const counted = (count, one, many) => `${count} ${count === 1 ? one : many}`;
         const tierText = tier => tier ? tier.replace('tier', 'tier ') : 'unspecified';
@@ -222,7 +299,35 @@
             if (repositories.length === 0) {
                 return 'Named only by archived repositories.';
             }
-            return `Looks after ${counted(repositories.length, 'live repository', 'live repositories')}, ${critical} of them tier 1 or 2.`;
+            const alone = repositories.filter(r => r.only_steward).length;
+            return `Looks after ${counted(repositories.length, 'live repository', 'live repositories')}, ${critical} of them tier 1 or 2; the only steward of ${alone}.`;
+        }
+
+        /// What a repository waits for, the most urgent first.
+        function needsOf(r, pending) {
+            const months = Math.floor((Date.now() - new Date(r.last_commit_at).getTime()) / MONTH_MS);
+            const stale = staleMark(months, r.lifecycle);
+            const frameworks = pending.filter(f => f.repositories.includes(r.name)).map(f => FRAMEWORK_LABELS[f.framework] ?? f.framework);
+            return [
+                r.new_vulnerabilities > 0 && { text: counted(r.new_vulnerabilities, 'new vulnerability', 'new vulnerabilities'), mark: 'filled' },
+                r.committed_secrets > 0 && { text: counted(r.committed_secrets, 'committed secret', 'committed secrets'), mark: 'filled' },
+                r.failed_checks > 0 && { text: counted(r.failed_checks, 'failed check', 'failed checks'), mark: 'attention' },
+                r.lifecycle === 'end-of-life' && { text: 'End of life, to archive', mark: 'attention' },
+                stale !== '' && { text: `No commit for ${months} months`, mark: 'attention' },
+                frameworks.length > 0 && { text: `To assess: ${frameworks.join(', ')}`, mark: '' },
+            ].filter(Boolean);
+        }
+
+        /// Filled marks first, then the outlined ones; within the same, the order of the server, by tier.
+        const urgency = r => ['filled', 'attention', ''].indexOf(r.needs[0].mark);
+
+        /// Of the pages in the menu, this one is under "My projects" when the steward is who signed in.
+        function markMenu(steward) {
+            const mine = document.querySelector('nav a.mine');
+            if (!mine) return;
+            const [current, other] = steward === config.steward ? [mine, document.querySelector('nav a[href="governance.html"]')] : [document.querySelector('nav a[href="governance.html"]'), mine];
+            current.setAttribute('aria-current', 'true');
+            other.removeAttribute('aria-current');
         }
 
         async function showSteward() {
@@ -237,6 +342,7 @@
             }
             DETAILS.forEach(s => document.querySelector(s).hidden = false);
             document.title = `Elaine - ${page.steward}`;
+            markMenu(page.steward);
             const repositories = page.repositories.map(r => ({
                 ...r,
                 href: repositoryHref(r.name),
@@ -247,6 +353,19 @@
             }));
             Templates.fromSelector('#title-template').withOverlay({ ...page, looks_after: looksAfterOf(repositories) }).renderToSelector('steward-title');
             Templates.fromSelector('#numbers-template').withOverlay(numbersOf(page, repositories)).renderToSelector('metrics-strip');
+            const waiting = repositories.map(r => ({ ...r, needs: needsOf(r, page.pending) })).filter(r => r.needs.length > 0)
+                .sort((a, b) => urgency(a) - urgency(b));
+            Templates.fromSelector('#attention-template').withOverlay(waiting).renderToSelector('steward-attention-grid');
+            const deploys = page.deploys.map(d => ({
+                ...deployView(d.html_url, d),
+                ...linked(d.name),
+                html_url: d.html_url,
+                environment: d.environment,
+                environment_type: d.environment_type && d.environment_type !== d.environment ? d.environment_type : '',
+                undeclared: d.undeclared,
+                hosts: d.hosts.join(', '),
+            }));
+            Templates.fromSelector('#deploys-template').withOverlay(deploys).renderToSelector('steward-deploys-grid');
             Templates.fromSelector('#repositories-template').withOverlay(repositories).renderToSelector('steward-repositories-grid');
             Templates.fromSelector('#compliance-template').withOverlay({
                 repositories: repositories.length,

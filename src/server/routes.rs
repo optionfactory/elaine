@@ -27,8 +27,13 @@ pub struct ApiQuery {
 }
 
 pub async fn api_config_handler(State(state): State<Arc<AppState>>, session: Option<Session>) -> impl IntoResponse {
+    let steward = match &session {
+        Some(session) => super::steward::signed_in_steward(&state.cache.read().await.projects, session),
+        None => None,
+    };
     Json(serde_json::json!({
         "organization": state.config.organization,
+        "steward": steward,
         "email": session.map(|s| s.user),
     }))
 }

@@ -5,7 +5,11 @@ mod security;
 mod updates;
 
 pub use attention::Attention;
+#[cfg(test)]
+pub(crate) use attention::NewVulnerabilityRow;
+pub(crate) use attention::SinceLastPush;
 pub use environments::Environments;
+pub(crate) use environments::{DeployRow, latest_deploys};
 pub(crate) use governance::FRAMEWORKS;
 pub use governance::Governance;
 pub(crate) use security::Exposure;

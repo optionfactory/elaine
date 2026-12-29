@@ -361,7 +361,7 @@
 
     <script type="module">
         import { Templates, registry } from "ftl";
-        import { authenticate, setupNavSpy, repositoryHref, stewardHref, relativeTime, exactTime } from "/elaine.js";
+        import { authenticate, setupNavSpy, repositoryHref, stewardHref, relativeTime, exactTime, staleMark } from "/elaine.js";
 
         registry.defineModule('elaine', { repositoryHref, stewardHref, relativeTime, exactTime });
 
@@ -479,18 +479,6 @@
         document.querySelector('#steward-filter').addEventListener('input', e => filterStewardRepos(e.target.value));
 
         Templates.fromSelector('#end-of-life-template').withOverlay(g.end_of_life_unarchived).renderToSelector('end-of-life-grid');
-
-        /// Six months without a commit is worth a look, a year on an active repository first; an end-of-life or unmaintained
-        /// repository is expected to be stale.
-        function staleMark(months, lifecycle) {
-            if (months <= 6 || lifecycle === 'end-of-life' || lifecycle === 'unmaintained') {
-                return '';
-            }
-            if (months > 12 && lifecycle === 'active') {
-                return 'filled';
-            }
-            return 'attention';
-        }
 
         const staleness = await http.get('/api/staleness').fetchJson();
         const stale = staleness

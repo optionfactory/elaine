@@ -1,6 +1,6 @@
 use super::AppState;
-use super::aggregates::{FRAMEWORKS, manifest_meta, steward_name, tier_weight};
-use crate::scanners::RepoStats;
+use super::aggregates::{DeployRow, FRAMEWORKS, SinceLastPush, StewardNames, latest_deploys, manifest_meta, steward_name, tier_weight};
+use crate::scanners::{CheckStatus, RepoStats};
 use crate::schema::{ComplianceManifest, LifecycleType, ProjectType, ServiceTier};
 use axum::{
     Json,
@@ -8,6 +8,7 @@ use axum::{
     http::StatusCode,
     response::IntoResponse,
 };
+use oidc_login::Session;
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -17,6 +18,19 @@ pub(crate) fn same_steward(a: &str, b: &str) -> bool {
     steward_name(a).to_lowercase() == steward_name(b).to_lowercase()
 }
 
+/// The steward who signed in, as the manifests of the live repositories name them: by the first and last name the
+/// provider gives, when `login.keep_claims` keeps them, or by the email.
+pub(crate) fn signed_in_steward(projects: &[RepoStats], session: &Session) -> Option<String> {
+    let live: Vec<&RepoStats> = projects.iter().filter(|p| !p.archived).collect();
+    let names = StewardNames::of(&live);
+    let claim = |name: &str| session.claims.get(name).and_then(|value| value.as_str());
+    let full_name = claim("given_name").zip(claim("family_name")).map(|(first, last)| format!("{first} {last}"));
+    let known_as: Vec<String> = full_name.into_iter().chain([session.user.clone()]).collect();
+    live.iter()
+        .flat_map(|p| names.of_repo(p))
+        .find(|steward| known_as.iter().any(|name| same_steward(name, steward)))
+}
+
 #[derive(Debug, Serialize)]
 struct StewardPage<'a> {
     steward: String,
@@ -24,6 +38,8 @@ struct StewardPage<'a> {
     written_as: BTreeSet<&'a str>,
     /// Live repositories, highest tier first.
     repositories: Vec<StewardRepository<'a>>,
+    /// The latest deploys of the live repositories, the most recent first.
+    deploys: Vec<DeployRow>,
     /// The frameworks still pending on at least one of the live repositories.
     pending: Vec<PendingFramework<'a>>,
     /// Live repositories whose manifest has no compliance block.
@@ -44,6 +60,12 @@ struct StewardRepository<'a> {
     build_only_vulnerabilities: Option<usize>,
     outdated: Option<usize>,
     last_commit_at: &'a str,
+    /// The manifest names nobody else.
+    only_steward: bool,
+    /// That the last push brought, in what it ships and in the images it runs.
+    new_vulnerabilities: usize,
+    committed_secrets: usize,
+    failed_checks: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -52,7 +74,7 @@ struct PendingFramework<'a> {
     repositories: Vec<&'a str>,
 }
 
-fn find_steward<'a>(projects: &'a [RepoStats], steward: &str) -> Option<StewardPage<'a>> {
+fn find_steward<'a>(projects: &'a [RepoStats], since_last_push: Option<&SinceLastPush>, steward: &str) -> Option<StewardPage<'a>> {
     let named = |p: &&'a RepoStats| p.manifest.iter().flat_map(|m| m.stewards.iter().flatten()).any(|s| same_steward(s, steward));
     let all: Vec<&RepoStats> = projects.iter().filter(named).collect();
     if all.is_empty() {
@@ -100,9 +122,23 @@ fn find_steward<'a>(projects: &'a [RepoStats], steward: &str) -> Option<StewardP
                     build_only_vulnerabilities: p.vulnerability_counts().map(|(_, build_only)| build_only),
                     outdated: p.outdated_dependencies.as_ref().map(Vec::len),
                     last_commit_at: p.last_commit_at(),
+                    only_steward: p.manifest.iter().flat_map(|m| m.stewards.iter().flatten()).all(|s| same_steward(s, steward)),
+                    new_vulnerabilities: since_last_push
+                        .iter()
+                        .flat_map(|since| &since.vulnerabilities)
+                        .filter(|v| v.repositories.contains(&p.name))
+                        .count(),
+                    committed_secrets: p.committed_secrets.len(),
+                    failed_checks: p
+                        .health
+                        .values()
+                        .flat_map(|checks| checks.values())
+                        .filter(|s| **s == CheckStatus::Failed)
+                        .count(),
                 }
             })
             .collect(),
+        deploys: latest_deploys(&live),
         pending,
         without_compliance,
     })
@@ -110,7 +146,7 @@ fn find_steward<'a>(projects: &'a [RepoStats], steward: &str) -> Option<StewardP
 
 pub async fn api_steward_handler(State(state): State<Arc<AppState>>, Path(steward): Path<String>) -> impl IntoResponse {
     let cache = state.cache.read().await;
-    match find_steward(&cache.projects, &steward) {
+    match find_steward(&cache.projects, cache.attention.since_last_push.as_ref(), &steward) {
         Some(page) => Json(page).into_response(),
         None => (StatusCode::NOT_FOUND, "No repository names this steward").into_response(),
     }
@@ -129,6 +165,61 @@ mod tests {
     }
 
     #[test]
+    fn who_signs_in_is_a_steward_by_first_and_last_name_or_by_email() {
+        let named = |name: &str, steward: &str| {
+            with_manifest(
+                repo(name, false),
+                &format!(r#"{{ "schema_version": 1, "name": "x", "stewards": ["Jane Doe", "{steward}"] }}"#),
+            )
+        };
+        let projects = [named("svc", "gabriele gustin"), named("lib", "mario.rossi@example.com")];
+        let session = |user: &str, claims: serde_json::Value| Session {
+            user: user.into(),
+            expires: 0,
+            claims: claims.as_object().unwrap().clone(),
+        };
+        let by_name = session("gabriele@example.com", serde_json::json!({ "given_name": "Gabriele", "family_name": "Gustin" }));
+        assert_eq!(signed_in_steward(&projects, &by_name).as_deref(), Some("gabriele gustin"));
+        let by_email = session("mario.rossi@example.com", serde_json::json!({}));
+        assert_eq!(signed_in_steward(&projects, &by_email).as_deref(), Some("Mario Rossi"));
+        let nobody = session("gabriele@example.com", serde_json::json!({}));
+        assert_eq!(signed_in_steward(&projects, &nobody), None);
+    }
+
+    #[test]
+    fn a_repository_says_what_needs_its_steward() {
+        let mut alone = with_manifest(
+            repo("alone", false),
+            r#"{ "schema_version": 1, "name": "x", "stewards": ["Jane Doe", "jane.doe@example.com"] }"#,
+        );
+        alone.record_check(crate::scanners::ScannerKind::Npm, "vulns", CheckStatus::Failed);
+        let shared = with_manifest(
+            repo("shared", false),
+            r#"{ "schema_version": 1, "name": "x", "stewards": ["Jane Doe", "Mario Rossi"] }"#,
+        );
+        let since = SinceLastPush {
+            received_at: "2026-12-04T06:00:00Z".into(),
+            count: 1,
+            vulnerabilities: vec![crate::server::aggregates::NewVulnerabilityRow {
+                advisory: "GHSA-1".into(),
+                package: "log4j".into(),
+                version: "2.14".into(),
+                image: None,
+                fixed_in: None,
+                repositories: vec!["shared".into()],
+            }],
+        };
+        let projects = [alone, shared];
+        let page = find_steward(&projects, Some(&since), "Jane Doe").unwrap();
+        let rows: Vec<_> = page
+            .repositories
+            .iter()
+            .map(|r| (r.name, r.only_steward, r.new_vulnerabilities, r.failed_checks))
+            .collect();
+        assert_eq!(rows, [("alone", true, 0, 1), ("shared", false, 1, 0)]);
+    }
+
+    #[test]
     fn a_steward_has_the_live_repositories_of_every_spelling_and_their_pending_frameworks() {
         let written_as_name = with_manifest(
             repo("svc", false),
@@ -141,13 +232,13 @@ mod tests {
         let archived = with_manifest(repo("old", true), r#"{ "schema_version": 1, "name": "old", "stewards": ["Gabriele Gustin"] }"#);
         let projects = [written_as_name, written_as_email, archived];
 
-        let page = find_steward(&projects, "gabriele.gustin@optionfactory.net").unwrap();
+        let page = find_steward(&projects, None, "gabriele.gustin@optionfactory.net").unwrap();
         assert_eq!(page.steward, "Gabriele Gustin");
         let names: Vec<_> = page.repositories.iter().map(|r| r.name).collect();
         assert_eq!(names, ["api", "svc"]);
         let pending: Vec<_> = page.pending.iter().map(|f| (f.framework, f.repositories.clone())).collect();
         assert_eq!(pending, [("gdpr", vec!["svc"])]);
         assert_eq!(page.without_compliance, ["api"]);
-        assert!(find_steward(&projects, "Someone Else").is_none());
+        assert!(find_steward(&projects, None, "Someone Else").is_none());
     }
 }

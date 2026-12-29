@@ -97,6 +97,13 @@ const authenticate = async () => {
         signOut.innerHTML = '<svg aria-hidden="true"><use href="icons.svg#icon-sign-out"></use></svg>';
         document.querySelector('body > header > nav').after(signOut);
     }
+    if (config.steward) {
+        const mine = document.createElement('a');
+        mine.className = 'mine';
+        mine.href = stewardHref(config.steward);
+        mine.textContent = 'My projects';
+        document.querySelector('body > header > nav').append(mine);
+    }
     const http = HttpClient.builder().withRedirectOnUnauthorized('/login').build();
     return { config, http };
 }
@@ -241,6 +248,18 @@ function exactTime(iso) {
     return iso ? new Date(iso).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '';
 }
 
+/// Six months without a commit is worth a look, a year on an active repository first; an end-of-life or unmaintained
+/// repository is expected to be stale.
+function staleMark(months, lifecycle) {
+    if (months <= 6 || lifecycle === 'end-of-life' || lifecycle === 'unmaintained') {
+        return '';
+    }
+    if (months > 12 && lifecycle === 'active') {
+        return 'filled';
+    }
+    return 'attention';
+}
+
 /// `distance` compares the deployed commit with the default branch: a commit made elsewhere is not only behind it.
 function distanceText(distance) {
     if (!distance) return '';
@@ -267,7 +286,7 @@ const deployView = (html_url, d) => ({
     hosts_text: d.hosts.length > 0 ? `On ${d.hosts.join(', ')}` : 'The tag names no host.',
 });
 
-export { Spinner, InfiniteScroller, authenticate, projects, Dialog, setupNavSpy, showFirstRows, repositoryHref, stewardHref, relativeTime, exactTime, deployView }
+export { Spinner, InfiniteScroller, authenticate, projects, Dialog, setupNavSpy, showFirstRows, repositoryHref, stewardHref, relativeTime, exactTime, staleMark, deployView }
 
 /// What each kind of committed secret is called.
 export const SECRET_KINDS = {

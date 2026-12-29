@@ -40,7 +40,8 @@ names and scanner output are shown to every employee and sent in the alert mails
   user can read it. The token it obtains lives one hour and stays in memory.
 - **In memory**: the key that signs the sessions, new at every start.
 - **Not held**: source code, what the files with a committed secret hold, the list of dependencies checked against OSV
-  (kept on the scanning machine), any list of users (only the names of who deploys, as git has them) or record of page views. A session is only a signed email and expiry in the browser.
+  (kept on the scanning machine), any list of users (only the names of who deploys, as git has them) or record of page views. A session is only a signed email and expiry in the
+  browser, with the first and last name when `login.keep_claims` keeps them.
 
 ## Who can do what
 

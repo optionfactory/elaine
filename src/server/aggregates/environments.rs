@@ -65,7 +65,8 @@ impl Environments {
     }
 }
 
-fn latest_deploys(live: &[&RepoStats]) -> Vec<DeployRow> {
+/// The most recent first.
+pub(crate) fn latest_deploys(live: &[&RepoStats]) -> Vec<DeployRow> {
     let mut rows: Vec<DeployRow> = live
         .iter()
         .flat_map(|p| p.deploys.iter().map(move |deploy| (p, deploy)))
