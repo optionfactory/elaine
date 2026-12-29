@@ -2237,7 +2237,8 @@ dl.facts {
 environment-item {
     display: block;
 
-    & + & {
+    & + &,
+    .nothing + & {
         margin-top: 1.25rem;
     }
 
@@ -2251,6 +2252,24 @@ environment-item {
             color: var(--text);
             font-weight: 500;
         }
+    }
+}
+
+deploy-item {
+    display: block;
+    margin: 0.5rem 0 0.75rem;
+    padding-left: 0.75rem;
+    border-left: 2px solid var(--border);
+
+    p {
+        margin-bottom: 0.125rem;
+        font-size: 0.8125rem;
+        overflow-wrap: anywhere;
+    }
+
+    a,
+    a code {
+        color: var(--primary);
     }
 }
 

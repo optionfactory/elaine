@@ -437,10 +437,21 @@
     </template>
 
     <template id="environments-template">
-        <p class="nothing" data-tpl-if="environments.length == 0">No environments declared.</p>
+        <p class="nothing" data-tpl-if="manifest && !manifest.environments?.length">No environments declared.</p>
         <environment-item data-tpl-each="environments" data-tpl-var="env">
-            <p><code>{{ env.name }}</code> {{ env.type }}</p>
-            <dl class="facts">
+            <p><code>{{ env.name }}</code> {{ env.type }} <exception-pill class="attention" data-tpl-if="env.undeclared">Not in the manifest</exception-pill></p>
+            <deploy-item data-tpl-each="env.deploys" data-tpl-var="d">
+                <p>
+                    <code data-tpl-if="d.scope">{{ d.scope }}</code>
+                    Deployed <time data-tpl-datetime="d.deployed.iso" data-tpl-title="d.deployed.exact">{{ d.deployed.relative }}</time>{{ d.by }}
+                    <exception-pill class="attention" data-tpl-if="d.partial" data-tpl-title="d.partial">Partial</exception-pill>
+                </p>
+                <p><a target="_blank" rel="noopener noreferrer" data-tpl-href="d.commit_href"><code>{{ d.short_commit }}</code></a> {{ d.distance_text }}</p>
+                <p data-tpl-if="d.partial">Only a part of the commit: {{ d.partial }}</p>
+                <p>{{ d.hosts_text }}</p>
+            </deploy-item>
+            <p data-tpl-if="env.without_deploys">No deploy recorded.</p>
+            <dl class="facts" data-tpl-if="env.facts.length > 0">
                 <div data-tpl-each="env.facts" data-tpl-var="f">
                     <dt>{{ f.key }}</dt>
                     <dd>{{ f.value }}</dd>
@@ -497,6 +508,59 @@
         const moment = iso => ({ iso, relative: relativeTime(iso), exact: exactTime(iso) });
         const counted = (count, one, many) => `${count} ${count === 1 ? one : many}`;
         const tierText = tier => tier.replace('tier', 'tier ');
+
+        /// `distance` compares the deployed commit with the default branch: a commit made elsewhere is not only behind it.
+        function distanceText(distance) {
+            if (!distance) return '';
+            const behind = `${counted(distance.behind, 'commit', 'commits')} behind the default branch`;
+            if (distance.ahead > 0) {
+                const own = `not on the default branch, ${counted(distance.ahead, 'commit', 'commits')} of its own`;
+                return distance.behind > 0 ? `${own} and ${behind}` : own;
+            }
+            return distance.behind > 0 ? behind : 'up to date with the default branch';
+        }
+
+        const deployView = (p, d) => ({
+            scope: d.scope,
+            deployed: moment(d.deployed_at),
+            by: d.deployed_by ? ` by ${d.deployed_by}` : '',
+            partial: d.partial.join(', '),
+            commit_href: `${p.html_url}/commit/${d.commit}`,
+            short_commit: d.commit.slice(0, 7),
+            distance_text: distanceText(d.distance),
+            hosts_text: d.hosts.length > 0 ? `On ${d.hosts.join(', ')}` : 'The tag names no host.',
+        });
+
+        /// The declared environments with their deploys, then the names only the deploys know.
+        function environmentsOf(p) {
+            const declared = p.manifest?.environments ?? [];
+            const deploys = p.deploys ?? [];
+            const deploysTo = name => deploys.filter(d => d.environment === name).map(d => deployView(p, d));
+            const undeclared = new Set(deploys.map(d => d.environment).filter(name => !declared.some(env => env.name === name)));
+            return [
+                ...declared.map(env => ({
+                    name: env.name,
+                    type: env.type,
+                    undeclared: false,
+                    deploys: deploysTo(env.name),
+                    without_deploys: deploys.length > 0 && !deploys.some(d => d.environment === env.name),
+                    facts: [
+                        ['Platform', env.platform ?? 'unspecified'],
+                        ['Ingress', env.ingress ?? 'unspecified'],
+                        ['Domains', env.domains?.join(', ') ?? 'none'],
+                        ['Certificates', env.certificates ?? 'unspecified'],
+                    ].map(([key, value]) => ({ key, value })),
+                })),
+                ...[...undeclared].map(name => ({
+                    name,
+                    type: '',
+                    undeclared: Boolean(p.manifest),
+                    deploys: deploysTo(name),
+                    without_deploys: false,
+                    facts: [],
+                })),
+            ];
+        }
 
         /// One row per key, with the modules (the `project` of each entry) that share it.
         function groupedByKey(entries, keyOf, rowOf) {
@@ -703,16 +767,7 @@
                     ['Sensitivity', m?.sensitivity?.join(', ')],
                 ].map(([key, value]) => ({ key, value: value || 'unspecified' })),
                 central_file: `elaine-${p.name}.yaml`,
-                environments: (m?.environments ?? []).map(env => ({
-                    name: env.name,
-                    type: env.type,
-                    facts: [
-                        ['Platform', env.platform ?? 'unspecified'],
-                        ['Ingress', env.ingress ?? 'unspecified'],
-                        ['Domains', env.domains?.join(', ') ?? 'none'],
-                        ['Certificates', env.certificates ?? 'unspecified'],
-                    ].map(([key, value]) => ({ key, value })),
-                })),
+                environments: environmentsOf(p),
                 frameworks: frameworksOf(p),
                 files: [
                     { title: 'Docker files', paths: p.docker_files },
@@ -767,7 +822,7 @@
             showFirstRows('outdated-grid', FIRST_ROWS);
             Templates.fromSelector('#failures-template').withOverlay(view).renderToSelector('failures-grid');
             Templates.fromSelector('#manifest-template').withOverlay(view).renderToSelector('manifest-grid');
-            document.querySelector('#environments').hidden = !view.manifest;
+            document.querySelector('#environments').hidden = !view.manifest && view.environments.length === 0;
             Templates.fromSelector('#environments-template').withOverlay(view).renderToSelector('environments-grid');
             Templates.fromSelector('#compliance-template').withOverlay(view).renderToSelector('compliance-grid');
             document.querySelector('#files').hidden = view.files.length === 0;
